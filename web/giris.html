@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Giriş · OSTİM panel</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Mona Sans";src:url(/static/fonts/mona-sans-latin-wdth-normal.woff2) format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:"Mona Sans";src:url(/static/fonts/mona-sans-latin-ext-wdth-normal.woff2) format("woff2");font-weight:200 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1EFF}
+:root{--red:#E31D1A;--red-bg:#FDECEC;--ink:#231F20;--mute:#6B6769;--line:#E4E5E8;--sheet:#F4F5F6}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:"Mona Sans",system-ui,sans-serif;color:var(--ink);font-size:15px;
+  background:var(--sheet) linear-gradient(90deg,rgba(35,31,32,.04) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(rgba(35,31,32,.04) 1px,transparent 1px) 0 0/32px 32px}
+form{width:min(380px,92vw);background:#fff;border:1px solid var(--line);border-top:4px solid var(--red);padding:32px 30px 28px}
+.logo{font-weight:800;font-size:30px;letter-spacing:.02em;margin:0 0 4px}
+.logo b{color:var(--red)} .alt{color:var(--mute);margin:0 0 26px;font-size:14px}
+label{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
+input{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:6px;margin:0 0 16px;background:#fff}
+input:focus{outline:2px solid var(--red);outline-offset:-1px;border-color:transparent}
+button{width:100%;font:inherit;font-weight:700;padding:12px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.hata{min-height:20px;color:var(--red);font-size:13px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<form id="f" novalidate>
+  <div class="logo"><b>O</b>STİM</div>
+  <p class="alt">Yönetim paneli</p>
+  <label for="ad">Kullanıcı adı</label>
+  <input id="ad" name="ad" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+  <label for="sifre">Şifre</label>
+  <input id="sifre" name="sifre" type="password" autocomplete="current-password" required>
+  <button id="b" type="submit">Giriş yap</button>
+  <p class="hata" id="h" role="alert"></p>
+</form>
+<script>
+const f = document.getElementById("f"), h = document.getElementById("h"), b = document.getElementById("b");
+f.onsubmit = async e => {
+  e.preventDefault(); h.textContent = "";
+  if (!f.ad.value.trim() || !f.sifre.value) { h.textContent = "Kullanıcı adı ve şifreyi gir."; return; }
+  b.disabled = true; b.textContent = "Giriş yapılıyor…";
+  try {
+    const r = await fetch("/api/giris", {method: "POST", body: new FormData(f)});
+    if (r.ok) { location.href = "/panel"; return; }
+    h.textContent = (await r.json()).detail || "Giriş yapılamadı.";
+  } catch { h.textContent = "Sunucuya ulaşılamadı. Bağlantını kontrol et."; }
+  b.disabled = false; b.textContent = "Giriş yap"; f.sifre.select();
+};
+</script>
+</body>
+</html>

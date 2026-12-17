@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OSTİM Asistan</title>
+<meta name="description" content="OSTİM Organize Sanayi Bölgesi asistanı. Yaz, sesli sor ya da dosya gönder.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/mona-sans-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v=20">
+</head>
+<body data-state="idle" class="is-loading">
+
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="fallback" aria-hidden="true"><img src="/static/favicon.svg" alt=""></div>
+<p id="tag" class="tag" aria-hidden="true"></p>
+
+<header class="top">
+  <img class="logo" src="/static/logo.png" width="360" height="114" alt="OSTİM Organize Sanayi Bölgesi">
+  <button class="gec-dug" id="gec-dug" type="button" aria-expanded="false" aria-controls="gecmis"><span class="teker" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="#231F20"/><circle cx="16" cy="16" r="9" fill="#D9DBDF"/><circle cx="16" cy="16" r="6.4" fill="#A9ADB3"/><circle cx="16" cy="16" r="2.4" fill="#E31D1A"/><circle cx="16" cy="11.2" r="1.1" fill="#231F20"/><circle cx="20.6" cy="14.5" r="1.1" fill="#231F20"/><circle cx="18.8" cy="19.9" r="1.1" fill="#231F20"/><circle cx="13.2" cy="19.9" r="1.1" fill="#231F20"/><circle cx="11.4" cy="14.5" r="1.1" fill="#231F20"/><path d="M16 1.5v3M16 27.5v3M1.5 16h3M27.5 16h3M5.7 5.7l2.1 2.1M24.2 24.2l2.1 2.1M26.3 5.7l-2.1 2.1M7.8 24.2l-2.1 2.1" stroke="#555" stroke-width="2.2"/></svg></span><span>Geçmiş</span></button>
+</header>
+
+<main class="dock">
+  <h1 class="sr">OSTİM Asistan</h1>
+
+  <blockquote class="motto" id="motto">
+    <p>Çivisi çıkmış dünyayı yerine çakalım.</p>
+    <p class="motto-2">Dünyanın iyiliği için OSTİM, OSTİM'in iyiliği için sanayi.</p>
+  </blockquote>
+
+  <ol class="thread" id="thread" aria-label="Sohbet" aria-live="polite"></ol>
+
+  <ul class="chips" id="chips" aria-label="Eklenen dosyalar"></ul>
+  <p class="note" id="note" role="alert" hidden></p>
+
+  <div class="bar">
+    <form class="box" id="ask" autocomplete="off">
+      <button class="ib attach" id="attach" type="button" aria-label="Dosya ekle" title="Dosya ekle">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5 12.4 19.6a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>
+      </button>
+      <label class="sr" for="q">Sorunu yaz</label>
+      <textarea id="q" rows="1" enterkeyhint="send" placeholder="Sorunu yaz. Örnek: CNC yapan firmalar hangileri?"></textarea>
+      <button class="ib send" id="send" type="submit" aria-label="Gönder" title="Gönder" disabled>
+        <svg class="i-up" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+        <svg class="i-wait" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+      </button>
+      <input id="file" type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp">
+    </form>
+
+    <button id="mic" class="mic" type="button" aria-pressed="false" aria-label="Sesli sor" title="Sesli sor">
+      <span class="mic-ring" aria-hidden="true"></span>
+      <svg class="i-mic" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/></svg>
+    </button>
+  </div>
+
+  <p class="hint" id="hint">Yaz, mikrofona bas ya da dosyanı sayfaya sürükle. Çivilerden birine dokunursan o sektörü sorarım.</p>
+</main>
+
+<aside class="gecmis" id="gecmis" aria-label="Sohbet geçmişi">
+  <div class="g-ust"><b>Geçmiş</b><button class="g-yeni" id="g-yeni" type="button">+ Yeni sohbet</button></div>
+  <ol class="g-liste" id="g-liste"></ol>
+  <div class="g-alt" id="g-alt"></div>
+</aside>
+<div class="g-perde" id="g-perde"></div>
+
+<dialog class="uye" id="uye" aria-labelledby="u-bas">
+  <button class="u-kapat" type="button" data-ukapat aria-label="Kapat"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <h2 id="u-bas">Ücretsiz hesap aç</h2>
+  <p class="u-not" id="u-not">Sohbetlerin saklansın, sınırsız sor.</p>
+  <div class="u-sek" role="tablist"><button type="button" data-usek="kayit" class="on">Hesap aç</button><button type="button" data-usek="giris">Giriş yap</button></div>
+  <form id="u-kayit" class="u-form" novalidate>
+    <div class="u-iki"><label>Ad<input name="ad" autocomplete="given-name" required></label><label>Soyad<input name="soyad" autocomplete="family-name" required></label></div>
+    <label>E-posta<input name="eposta" type="email" autocomplete="email" inputmode="email" required></label>
+    <label>Şifre<input name="sifre" type="password" autocomplete="new-password" minlength="8" required><small>En az 8 karakter.</small></label>
+    <label class="u-onay"><input name="kvkk" type="checkbox" value="1"> <span>Ad, soyad, e-posta ve sohbetlerimin yalnızca hesabım ve geçmişim için saklanmasını kabul ediyorum. Hesabımı silince hepsi silinir.</span></label>
+    <button class="u-ana" type="submit">Hesap aç</button>
+  </form>
+  <form id="u-giris" class="u-form" novalidate hidden>
+    <label>E-posta<input name="eposta" type="email" autocomplete="email" inputmode="email" required></label>
+    <label>Şifre<input name="sifre" type="password" autocomplete="current-password" required></label>
+    <button class="u-ana" type="submit">Giriş yap</button>
+  </form>
+  <form id="u-sil" class="u-form" novalidate hidden>
+    <p>Hesabın ve bütün sohbetlerin kalıcı olarak silinir. Geri alınamaz.</p>
+    <label>Şifren<input name="sifre" type="password" autocomplete="current-password" required></label>
+    <button class="u-ana u-tehlike" type="submit">Hesabımı sil</button>
+  </form>
+  <p class="u-hata" id="u-hata" role="alert"></p>
+</dialog>
+
+<div class="drop" id="drop" aria-hidden="true">
+  <div class="drop-in">
+    <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+    <p class="drop-t">Dosyayı bırak</p>
+    <p class="drop-s">PDF, Word, Excel, metin ya da görsel. En fazla 3 dosya, her biri 20 MB'a kadar.</p>
+  </div>
+</div>
+
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+<noscript><p class="nojs">Bu sayfa JavaScript ile çalışır. Tarayıcında JavaScript'i aç.</p></noscript>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="/static/app.js?v=22"></script>
+</body>
+</html>

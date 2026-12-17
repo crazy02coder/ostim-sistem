@@ -1,0 +1,14 @@
+[Unit]
+Description=OSTIM Turkce ses (Supertonic 3)
+After=network.target
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/servis/ses
+ExecStart=/home/ubuntu/servis/ses/.venv/bin/python ses_sunucu.py
+Environment=SES=F1 ADIM=6 HIZ=1.1
+Restart=always
+RestartSec=5
+MemoryMax=3G
+Nice=5
+[Install]
+WantedBy=multi-user.target

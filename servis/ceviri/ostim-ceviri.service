@@ -1,0 +1,13 @@
+[Unit]
+Description=OSTIM ceviri servisi (M2M100, CTranslate2)
+After=network.target
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/servis/ceviri
+EnvironmentFile=/home/ubuntu/servis/ceviri/ceviri.env
+ExecStart=/home/ubuntu/servis/ceviri/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8100 --root-path /ceviri-api --workers 1
+Restart=on-failure
+MemoryMax=3G
+Nice=5
+[Install]
+WantedBy=multi-user.target

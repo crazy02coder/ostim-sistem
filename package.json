@@ -1,0 +1,1 @@
+{"private": true, "description": "REA CLI: firma sitelerini gerçek tarayıcıda açıp okumak için (radar/tarayici.py)", "dependencies": {"rea-agents": "6.5.0"}}

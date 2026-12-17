@@ -1,0 +1,33 @@
+# veri ve kişisel veriler (KVKK) — asla git'e girmez
+/data/
+/data-yerel/
+yedek/
+*.db
+*.db-*
+*.sqlite*
+
+# anahtarlar, parolalar, oturumlar
+.env
+.env.*
+*.env
+!*.env.example
+*.pem
+*.key
+kaggle.json
+*_key
+*_anahtar*
+*sifre*
+llm_bulucu.json
+wa-oturum/
+.wwebjs_auth/
+.wwebjs_cache/
+
+# ortam ve çöp
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+._*

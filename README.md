@@ -1,0 +1,105 @@
+# OSTİM AI
+
+OSTİM Yönetim Kurulu Başkanı için yapay zekâ sistemi: firma/radar paneli, sipariş portalı (3B model + anında fiyat tahmini), harita, ses ve çeviri servisleri.
+
+- Canlı: https://92-5-172-112.sslip.io
+- Panel: `/panel` · Sipariş portalı: `/portal`
+
+## Yapı
+
+| Klasör | İçerik |
+|---|---|
+| `api/` | FastAPI uygulaması (`api.main:app`), sipariş portalı modülleri (`sp_*.py`) |
+| `web/` | Düz HTML/JS/CSS arayüz (panel, portal, `sp-3b.js` 3B görüntüleyici) |
+| `radar/` | Firma/ilan tarama ve site okuma araçları |
+| `servis/` | Ayrı servisler: ses (`ses_sunucu.py`), çeviri (`ceviri/app.py`) ve systemd birimleri |
+| `kaggle/` | BahadırAI Kaggle (Ollama) başlatıcısı |
+| `kurulum/` | Kurulum betikleri, `gereksinimler.txt` (sunucudaki Python paketleri) |
+| `docs/` | Tasarım ve plan belgeleri |
+| `tests/` | pytest testleri |
+
+`data/` ve `data-yerel/` (sqlite veritabanları, kişisel veriler) ile tüm anahtarlar **git dışındadır**.
+
+## Sunucu (Oracle Cloud)
+
+| | |
+|---|---|
+| Hesap | Oracle Cloud, kiracı `ostimbahadir02`, bölge eu-frankfurt-1 |
+| Instance | `ostim`, Ampere A1, 4 OCPU / 24 GB RAM, 96 GB disk, Ubuntu |
+| IP | `92.5.172.112` (alan adı: `92-5-172-112.sslip.io`) |
+| SSH | `ssh -i ~/.ssh/oracle_ostim ubuntu@92.5.172.112` — yalnız anahtarla, parola yok; `sudo` parolasız |
+| Uygulama | `~/ostim` (venv `~/ostim/.venv`), yedekler `~/yedek/` |
+| Ön yüz | Caddy (`/etc/caddy/Caddyfile`), otomatik HTTPS |
+
+Ücret notu: hesap deneme kredisinde (€250, ~7 Ocak'a kadar). Always Free sınırı ~2 OCPU / 12 GB; ücret çıkarsa instance 2 OCPU / 12 GB'a küçültülür (mevcut yük buna sığar).
+
+### Servisler (systemd)
+
+| Birim | Ne yapar | Adres |
+|---|---|---|
+| `ostim-api` | Ana uygulama (uvicorn `api.main:app`) | `127.0.0.1:8000` ← Caddy `/` |
+| `ostim-ceviri` | Çeviri API (M2M100 418M, CTranslate2 int8), `~/servis/ceviri` | `127.0.0.1:8100` ← Caddy `/ceviri-api/*` |
+| `ostim-llm` | FreeLLMAPI (LLM bulucu), `~/servis/llm` | yerel |
+| `ostim-arama` | SearXNG arama, `~/servis/searxng` | yerel |
+| `ostim-ses` | Ses servisi, `~/servis/ses` | yerel |
+| `ostim-rota` | OSRM rota (podman), `~/servis/osrm` | `127.0.0.1:5000` |
+| `ostim-tara` | Site tarayıcı (iş bitti, kapalı) | — |
+
+```bash
+sudo systemctl status ostim-api
+```
+
+```bash
+journalctl -u ostim-api -n 100
+```
+
+### Güncelleme (deploy)
+
+1. Değişen dosyaları ve gerekirse `data/portal.db`'yi `~/yedek/<tarih>-<ad>/` altına yedekle.
+2. Dosyaları `scp` ile `~/ostim/...` altına kopyala.
+3. `sudo systemctl restart ostim-api`
+4. `/portal` 200 dönüyor mu, `journalctl` içinde Traceback var mı bak.
+5. HTML'deki `?v=` sürümlerini artır (tarayıcı önbelleği).
+
+## Çeviri API
+
+```
+POST https://92-5-172-112.sslip.io/ceviri-api/ceviri
+X-Api-Key: <CEVIRI_ANAHTAR>
+{"metin": "...", "kaynak": "tr", "hedef": "en"}      → {"ceviri": "...", "sure_sn": 0.4}
+{"metin": "...", "kaynak": "tr", "hedef": ["en","de"]} → {"ceviriler": {...}}
+```
+
+Diller: `GET /ceviri-api/diller`. Hatada açıklamalı 400 döner; CORS açık. Ölçüm: 1 dil ~0,2–0,7 sn, 16 dil tek istekte ~3,7 sn. omtis-v2 bu servisi kullanıyor.
+
+Anahtar sunucuda:
+
+```bash
+ssh -i ~/.ssh/oracle_ostim ubuntu@92.5.172.112 'cat ~/servis/ceviri/ceviri.env'
+```
+
+## Anahtarların yeri (değerler git'te yok)
+
+| Ne | Nerede |
+|---|---|
+| SSH anahtarı | Bu Mac: `~/.ssh/oracle_ostim` (başka yere kopyalama; yeni bilgisayar için ayrı anahtar ekle) |
+| Çeviri anahtarı | Sunucu: `~/servis/ceviri/ceviri.env` |
+| LLM anahtarları | Sunucu: `~/servis/llm/llm.env`, `~/ostim/data/llm_bulucu.json` |
+| Gemini / Serper / Brave | Sunucu: `~/ostim/data/` altındaki anahtar dosyaları (panelden girilir) |
+| Panel parolası, portal e-posta parolası | Sunucu: `~/ostim/data/` |
+
+## Yerelde çalıştırma
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r kurulum/gereksinimler.txt
+```
+
+```bash
+.venv/bin/uvicorn api.main:app --reload
+```
+
+## Kurallar
+
+- ilan.gov.tr taranmaz (kullanım şartları). ostimistihdam.com yalnız başkan onayı kapsamında.
+- Kişisel veri tabloları yerele kopyalanmaz; LinkedIn verisi yalnız toplu (KVKK).
+- Veritabanı değişikliğinden önce yedek alınır.
