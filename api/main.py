@@ -3403,3 +3403,8 @@ app.include_router(_siparis.router)
 import harita_uc as _harita  # noqa: E402
 _harita.kur(_sys.modules[__name__])
 app.include_router(_harita.router)
+
+# ---------------- Panel asistanı: Gemini Live sesli asistan (api/asistan.py) ----------------
+import asistan as _asistan  # noqa: E402
+_asistan.kur(_sys.modules[__name__])
+app.include_router(_asistan.router)

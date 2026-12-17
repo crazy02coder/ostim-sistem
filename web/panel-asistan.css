@@ -1,0 +1,70 @@
+/* Panel asistanı (panel-asistan.js) */
+.ast-ac{position:fixed;right:22px;bottom:22px;z-index:60;display:flex;align-items:center;gap:8px;height:48px;padding:0 18px 0 14px;border:0;
+  background:var(--kirmizi);color:#fff;font:600 14px/1 var(--f);cursor:pointer;clip-path:var(--pah-k);box-shadow:var(--golge-b);
+  transition:transform .25s var(--yay),background .2s}
+.ast-ac:hover{background:var(--kirmizi-k);transform:translateY(-2px)}
+.ast-ac:active{transform:translateY(0) scale(.97)}
+.ast-ac svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.ast-ac[aria-expanded=true]{opacity:0;pointer-events:none;transform:translateY(8px)}
+.ast-halka{position:absolute;inset:0;pointer-events:none}
+
+.ast{position:fixed;right:22px;bottom:22px;z-index:61;width:min(400px,calc(100vw - 24px));height:min(600px,calc(100dvh - 44px));
+  display:flex;flex-direction:column;background:var(--plaka);color:var(--murekkep);box-shadow:var(--golge-b);clip-path:var(--pah);
+  border:1px solid var(--cizgi);opacity:0;transform:translateY(16px) scale(.98);transform-origin:100% 100%;
+  transition:opacity .2s var(--hiz),transform .3s var(--yay)}
+.ast.acik{opacity:1;transform:none}
+.ast[hidden]{display:none}
+
+.ast-ust{display:flex;align-items:center;gap:12px;padding:14px 14px 12px 16px;background:var(--yan);color:var(--yan-yazi)}
+.ast-baslik{flex:1;min-width:0;display:flex;flex-direction:column}
+.ast-baslik b{font-size:15px;font-weight:650;letter-spacing:.01em}
+.ast-baslik small{font-size:12.5px;color:var(--yan-sis);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ast[data-durum=hata] .ast-baslik small{color:#FF8A80}
+.ast-x{width:36px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:var(--yan-sis);cursor:pointer;border-radius:8px}
+.ast-x:hover{background:var(--yan-ust);color:var(--yan-yazi)}
+.ast-x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+
+/* durum küresi: dinlerken ses seviyesine göre büyür, konuşurken dalgalanır, düşünürken döner */
+.ast-kure{--s:var(--seviye,0);position:relative;width:34px;height:34px;flex:none}
+.ast-kure i{position:absolute;inset:0;border-radius:50%;background:var(--kirmizi);transition:transform .12s linear,opacity .3s}
+.ast-kure i:nth-child(2),.ast-kure i:nth-child(3){background:transparent;border:2px solid var(--kirmizi);opacity:0}
+.ast[data-durum=dinle] .ast-kure i:first-child{transform:scale(calc(.72 + var(--s) * .4))}
+.ast[data-durum=dinle] .ast-kure i:nth-child(2){opacity:calc(.25 + var(--s) * .6);transform:scale(calc(1 + var(--s) * .5))}
+.ast[data-durum=konus] .ast-kure i:nth-child(2){animation:ast-dalga 1.4s var(--hiz) infinite}
+.ast[data-durum=konus] .ast-kure i:nth-child(3){animation:ast-dalga 1.4s var(--hiz) .7s infinite}
+.ast[data-durum=dusun] .ast-kure i:first-child,.ast[data-durum=bag] .ast-kure i:first-child{opacity:.35}
+.ast[data-durum=dusun] .ast-kure i:nth-child(2),.ast[data-durum=bag] .ast-kure i:nth-child(2){opacity:1;border-color:var(--kirmizi) transparent transparent;animation:ast-don .9s linear infinite}
+.ast:not([data-durum]) .ast-kure i:first-child,.ast[data-durum=""] .ast-kure i:first-child{transform:scale(.72)}
+@keyframes ast-dalga{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.8)}}
+@keyframes ast-don{to{transform:rotate(360deg)}}
+
+.ast-log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;background:var(--plaka-2)}
+.ast-ipucu{margin:auto 0;color:var(--sis);font-size:14px;line-height:1.55}
+.ast-b{margin:0;max-width:86%;padding:9px 12px;font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px}
+.ast-sen{align-self:flex-end;background:var(--murekkep);color:var(--plaka);border-bottom-right-radius:3px}
+.ast-ben{align-self:flex-start;background:var(--plaka);border:1px solid var(--cizgi-2);border-bottom-left-radius:3px}
+.ast-not{margin:0;align-self:flex-start;font-size:12px;color:var(--sis);padding-left:2px}
+.ast-not::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;background:var(--kirmizi);clip-path:polygon(0 0,100% 50%,0 100%)}
+
+.ast-alt{display:flex;align-items:center;gap:8px;padding:12px;border-top:1px solid var(--cizgi);background:var(--plaka)}
+.ast-mik,.ast-gonder{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;cursor:pointer;border-radius:10px;transition:background .2s,color .2s,box-shadow .12s linear}
+.ast-mik{background:var(--plaka-2);color:var(--murekkep);border:1px solid var(--cizgi)}
+.ast-mik:hover{border-color:var(--kirmizi)}
+.ast-mik[aria-pressed=true]{background:var(--kirmizi);color:#fff;border-color:var(--kirmizi);box-shadow:0 0 0 calc(var(--seviye,0) * 10px) var(--kirmizi-c)}
+.ast-gonder{background:var(--murekkep);color:var(--plaka)}
+.ast-gonder:hover{background:var(--kirmizi);color:#fff}
+.ast-mik svg,.ast-gonder svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ast-metin{flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid var(--cizgi);border-radius:10px;background:var(--plaka-2);color:var(--murekkep);font:15px var(--f)}
+.ast-metin:focus{outline:none;border-color:var(--kirmizi);box-shadow:0 0 0 3px var(--kirmizi-c)}
+.ast-gizli{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+@media (max-width:600px){
+  .ast-ac{right:14px;bottom:14px}
+  .ast{right:12px;bottom:12px;height:min(560px,calc(100dvh - 24px))}
+}
+@media (prefers-reduced-motion:reduce){
+  .ast,.ast-ac{transition:none}
+  .ast-kure i{animation:none!important;transition:none}
+}
+/* firma çekmecesi sağda açıkken geniş ekranda asistan çekmecenin soluna geçer */
+@media (min-width:1240px){body:has(.cekmece.acik) .ast{right:calc(min(780px,100vw) + 18px)}}

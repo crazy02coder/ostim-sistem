@@ -61,6 +61,14 @@ journalctl -u ostim-api -n 100
 4. `/portal` 200 dönüyor mu, `journalctl` içinde Traceback var mı bak.
 5. HTML'deki `?v=` sürümlerini artır (tarayıcı önbelleği).
 
+## Panel asistanı (Gemini Live)
+
+Panelin sağ altındaki **Asistan** düğmesi (kısayol Ctrl/Cmd+Shift+A). Sesli ya da yazılı konuşulur; asistan panel verisini araçlarla okur ve ekranda sayfa/firma açar.
+
+- Sunucu: `api/asistan.py`, WebSocket `/api/panel/asistan` (yalnız panel oturumu). Tarayıcı: `web/panel-asistan.js`, `web/panel-asistan.css`.
+- Model: `models/gemini-2.5-flash-native-audio-preview-12-2025`, ses Charon (ortam değişkeni `ASISTAN_MODEL`, `ASISTAN_SES`). Anahtar `data/gemini_key`; API sürümü `v1beta` açıkça verilmeli.
+- Araçlar (yalnız okur): `firma_ara`, `firma_ac`, `genel_durum`, `portal_durumu`, `kume_analizi`, `bilgi_ara`, `sayfa_ac`.
+
 ## Çeviri API
 
 ```
