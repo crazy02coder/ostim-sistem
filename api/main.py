@@ -74,6 +74,8 @@ import llm_bulucu as _bulucu  # noqa: E402
 import site_arsiv as _arsiv  # noqa: E402
 import uni_kadro as _uni_kadro
 import cokdil as _cokdil  # noqa: E402
+import vektor as _vektor  # noqa: E402
+_vektor.kur(VERI)
 
 
 def ask_bulucu(q: str, system: str | None = None, gorseller: list | None = None):
@@ -2533,8 +2535,10 @@ def _kokler(q: str) -> list[list[str]]:
     return out
 
 
-def _firma_eslestir(q: str, n: int = 8) -> tuple[list[dict], str]:
-    """(firmalar, tür). tür 'ad': soruda firma adı geçiyor; 'konu': iş/sektör eşleşmesi; '' hiçbiri."""
+def _firma_eslestir(q: str, n: int = 8, anlam: bool = False) -> tuple[list[dict], str]:
+    """(firmalar, tür). tür 'ad': soruda firma adı geçiyor; 'konu': iş/sektör eşleşmesi; '' hiçbiri.
+    anlam: kelime eşleşmesi n'den az firma bulduysa anlam aramasıyla (embedding) en çok 4 firma tamamlanır;
+    yalnız iş/üretim niyeti olan sorularda (sohbet bağlamı için)."""
     F = _index()
     b = " " + re.sub(r"[^\w\s]", " ", _kucuk(q)) + " "
     adda = [F[a] for a in F if len(a) >= 5 and f" {a} " in b]
@@ -2573,7 +2577,19 @@ def _firma_eslestir(q: str, n: int = 8) -> tuple[list[dict], str]:
         if p >= 2 * len(kok) or (len(kok) == 1 and p >= 1):
             puan.append((p, f))
     puan.sort(key=lambda x: (-x[0], not x[1]["kumeler"], bool(x[1]["risk"]), _tr_sira(x[1]["ad"])))
-    return [f for _, f in puan[:n]], "konu" if puan else ""
+    sonuc = [f for _, f in puan[:n]]
+    if anlam and len(sonuc) < n and _arsiv.NIYET.search(_arsiv.V.katla(q)):
+        ek = 0
+        for a, _s in _vektor.firma_ara(q, 12):
+            f = F.get(a)
+            # güvenlik: anlamca yakın firmanın ad/faaliyet metninde sorudaki köklerden en az biri geçmeli
+            metin = _kucuk(" ".join([f["ad"], *f["alanlar"], *f["sektorler"], *f["yetenekler"], f["aciklama"][:600]])) if f else ""
+            if f and f not in sonuc and any(any(x in metin for x in es) for es in kok):
+                sonuc.append(f)
+                ek += 1
+            if ek >= 4 or len(sonuc) >= n:
+                break
+    return sonuc, "konu" if sonuc else ""
 
 
 # Sorudaki konu bir kümenin konusuysa (firma adı sanılmasın: "raylı" -> Raylı Sistemler Derneği)
@@ -2607,7 +2623,7 @@ def _firma_baglam(q: str) -> str:
     """Halka açık sohbet için firma kayıtları (risk bilgisi verilmez)."""
     if kadro := _uni_kadro.baglam(q):      # üniversitede görev sorusu: resmî kadro kaydı yeter
         return kadro
-    firmalar, tur = _firma_eslestir(q, 8)
+    firmalar, tur = _firma_eslestir(q, 8, anlam=True)
     satir, b = [], " " + re.sub(r"[^\w\s]", " ", _kucuk(q)) + " "
     kod = next((k for k, d in KUME_SORU.items() if re.search(d, b)), None)
     if kod and not any(f" {f['anahtar']} " in b for f in firmalar):     # tam adıyla sorulan firma önce gelir
@@ -2632,7 +2648,7 @@ def _firma_baglam(q: str) -> str:
     try:
         konulu = re.search(r"\b(?:yapan\w*|üreten\w*|satan\w*|olan\w*|firmalar\w*|arıyorum|lazım|var mı|kimde|kimler)\b|hangi firma", b)
         tek = firmalar[0] if tur == "ad" and len(firmalar) == 1 and not kod and not konulu else None
-        ek = _arsiv.baglam(q, _index(), _kume.anahtar, tek, tur == "konu")
+        ek = _arsiv.baglam(q, _index(), _kume.anahtar, tek, tur == "konu", anlam=_vektor.sayfa_ara)
     except Exception as e:
         print("site arşivi:", type(e).__name__, e)
         ek = ""

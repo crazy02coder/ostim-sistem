@@ -117,3 +117,9 @@ python3 -m venv .venv && .venv/bin/pip install -r kurulum/gereksinimler.txt
 - ilan.gov.tr taranmaz (kullanım şartları). ostimistihdam.com yalnız başkan onayı kapsamında.
 - Kişisel veri tabloları yerele kopyalanmaz; LinkedIn verisi yalnız toplu (KVKK).
 - Veritabanı değişikliğinden önce yedek alınır.
+
+## Anlam araması (embedding)
+- Model: `intfloat/multilingual-e5-small`, CTranslate2 int8 hali sunucuda `~/servis/vektor/e5-small-int8` (ayrı servis yok, API içinde yüklenir).
+- Dizinler: `data/vektor/firma.npy|json` (firma başına bir vektör, ad girmez) ve `sayfa.npy|sayfa_id.npy` (site arşivi, sayfa başına bir vektör).
+- Üretme: `api/vektor_kur.py` (dosya başındaki systemd-run komutu). Yarıda kalırsa kaldığı yerden devam eder; yeni sayfalar için tekrar çalıştırmak yeter.
+- Kullanım: kelime araması az firma bulursa ve soruda iş niyeti varsa en çok 4 firma eklenir (sorudaki kökten biri firmanın metninde geçmeli). Site arşivinde kelimenin kaçırdığı sayfalar eklenir. Model/dizin yoksa sessizce kelime aramasıyla devam eder.

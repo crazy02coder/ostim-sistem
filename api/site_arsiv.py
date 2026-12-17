@@ -113,8 +113,9 @@ def _sahip(r, F: dict, anahtar) -> dict | None:
     return _HOST["h"].get(_host(r["site"]))
 
 
-def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = False, n: int = 6) -> str:
-    """Modele verilecek satırlar; ilgili bir şey yoksa ''."""
+def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = False, n: int = 6, anlam=None) -> str:
+    """Modele verilecek satırlar; ilgili bir şey yoksa ''.
+    anlam: verilirse (vektor.sayfa_ara) konu aramasında kelime eşleşmesinin ardına anlamca yakın sayfalar eklenir."""
     yol = V.site_db_yol()
     if not yol.is_file() or not (firma or konu or NIYET.search(V.katla(q))):
         return ""
@@ -137,9 +138,18 @@ def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = Fal
                 rs = c.execute("select id, site, url, baslik, metin from sayfa where site=? order by "
                                "(url like '%hakk%' or url like '%about%' or url like '%kurumsal%') desc, derinlik, id limit 1", (s[0],)).fetchall()
             satir = [f"- {firma['ad']}: \"{_alinti(r['metin'], kel)}\" (sayfa: {r['url']})" for r in rs]
-        elif kel:
+        elif kel or anlam:
             aday: dict = {}                     # firma -> {sıra, sayfalar, yapar, satar}
-            for i, r in enumerate(_ara(c, kel, 160)):
+            satirlar = _ara(c, kel, 160) if kel else []
+            if anlam:                           # kelimenin kaçırdığı eş anlamlı ifadeler (embedding)
+                gorulen = {r["id"] for r in satirlar}
+                idler = [i for i, _ in anlam(q, 40) if i not in gorulen][:25]
+                if idler:
+                    sira = {i: k for k, i in enumerate(idler)}
+                    ek = c.execute("select s.id, s.site, s.url, s.baslik, t.firmalar, substr(s.metin, 1, 20000) metin from sayfa s "
+                                   f"join site t on t.site=s.site where s.id in ({','.join('?' * len(idler))})", idler).fetchall()
+                    satirlar += sorted(ek, key=lambda r: sira[r["id"]])
+            for i, r in enumerate(satirlar):
                 f = _sahip(r, F, anahtar)
                 if not f:
                     continue
