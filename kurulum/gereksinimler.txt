@@ -33,12 +33,14 @@ lxml==6.2.1
 lxml_html_clean==0.4.7
 mf2py==2.0.2
 neonize==0.12.4
+numpy==2.5.5
 opentelemetry-api==1.46.1
 orjson==3.13.0
 phonenumbers==9.0.45
 pillow==12.3.0
 primp==2.0.2
 protobuf==7.37.0
+py3langid==0.4.0
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
 pycparser==3.12

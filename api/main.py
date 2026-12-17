@@ -73,6 +73,7 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))
 import llm_bulucu as _bulucu  # noqa: E402
 import site_arsiv as _arsiv  # noqa: E402
 import uni_kadro as _uni_kadro
+import cokdil as _cokdil  # noqa: E402
 
 
 def ask_bulucu(q: str, system: str | None = None, gorseller: list | None = None):
@@ -440,8 +441,9 @@ def ses(request: Request, metin: str = Form("")):
 
 @app.post("/api/sor")
 async def sor(request: Request, response: Response, soru: str = Form(""), sohbet: str = Form(""),
-              dosyalar: list[UploadFile] | None = File(None)):
+              dosyalar: list[UploadFile] | None = File(None), dil: str = Form("")):
     q = soru.strip()[:2000]
+    q_asil = q          # kullanıcının yazdığı (kayda ve ekrana); q aşağıda Türkçeye çevrilmiş olabilir
     ups = [u for u in (dosyalar or []) if u.filename]
     if len(ups) > MAX_FILES:
         raise HTTPException(400, "En fazla 3 dosya gönderebilirsin.")
@@ -456,6 +458,15 @@ async def sor(request: Request, response: Response, soru: str = Form(""), sohbet
         if n >= MISAFIR_HAK or gun >= IP_GUNLUK:
             raise HTTPException(401, {"kod": "uyelik", "mesaj": f"{MISAFIR_HAK} soruluk deneme hakkın doldu. Devam etmek ve "
                                       "sohbetlerini saklamak için ücretsiz hesap aç ya da giriş yap."})
+
+    # çok dilli sohbet: yabancı soru Türkçeye çevrilip Türkçe aranır, cevap sonda kullanıcının diline çevrilir
+    soru_dil, yabanci = await run_in_threadpool(_cokdil.sec, dil, q)
+    if soru_dil != "tr":
+        tr = await run_in_threadpool(_cokdil.cevir, q, soru_dil, "tr")
+        if tr:
+            q = tr
+        elif yabanci == soru_dil:
+            yabanci = "tr"
 
     alinan, saved = [], []
     if ups:
@@ -520,14 +531,16 @@ async def sor(request: Request, response: Response, soru: str = Form(""), sohbet
                  "cevaplayacağım.")
     elif q:
         cevap += await run_in_threadpool(_harita_eki, q)
+    if yabanci != "tr" and yanitlandi:
+        cevap = await run_in_threadpool(_cevap_cevir, cevap, yabanci)
     simdi = time.time()
     with _uye_db() as c:
         if not sid:
             sid = uuid.uuid4().hex
             c.execute("insert into sohbetler values (?,?,?,?,?,?)",
-                      (sid, u["id"] if u else None, None if u else mid, (q or adlar or "Dosya")[:70], simdi, simdi))
+                      (sid, u["id"] if u else None, None if u else mid, (q_asil or adlar or "Dosya")[:70], simdi, simdi))
         c.execute("insert into sohbet_mesaj(sohbet, rol, metin, zaman) values (?,?,?,?)",
-                  (sid, "kullanici", (q or "Dosya gönderdim.") + (f" [Ekler: {adlar}]" if adlar else ""), simdi))
+                  (sid, "kullanici", (q_asil or "Dosya gönderdim.") + (f" [Ekler: {adlar}]" if adlar else ""), simdi))
         c.execute("insert into sohbet_mesaj(sohbet, rol, metin, zaman) values (?,?,?,?)", (sid, "asistan", cevap, simdi))
         c.execute("update sohbetler set guncel=? where id=?", (simdi, sid))
         kalan = None
@@ -539,7 +552,7 @@ async def sor(request: Request, response: Response, soru: str = Form(""), sohbet
     if not u:
         response.set_cookie(MISAFIR_CEREZ, mid, max_age=365 * 86400, httponly=True, secure=True, samesite="lax", path="/")
     temiz, ekler = _ekleri_ayir(cevap)
-    return {"soru": q, "dosyalar": alinan, "cevap": temiz, "ekler": ekler, "sohbet": sid, "kalan": kalan}
+    return {"soru": q_asil, "dosyalar": alinan, "cevap": temiz, "ekler": ekler, "sohbet": sid, "kalan": kalan, "dil": yabanci}
 
 
 @app.get("/api/uye/ben")
@@ -652,6 +665,26 @@ def sohbetler(request: Request):
 _KAYNAK_BLOK = re.compile(r"\n+\s*Kaynaklar:\s*\n(.+)$", re.S)
 _HARITA_IZ = re.compile(r"\n*\[\[harita:(-?[\d.]+),(-?[\d.]+)\|([^|\]]*)\|([^\]]*)\]\]\s*$")
 YER_SORU = re.compile(r"\b(nerede|nerde|neresi|nasıl gidilir|nasıl giderim|yol tarifi|adres\w*|konum\w*|harita\w*)\b", re.I)
+
+
+_AD_ADAY = {"n": -1, "liste": []}
+
+
+def _ad_adaylari() -> list[str]:
+    """Çeviride korunacak firma adları (firma dizini değişince yenilenir)."""
+    F = _index()
+    if _AD_ADAY["n"] != len(F):
+        _AD_ADAY["liste"] = _cokdil.ad_adaylari(f["ad"] for f in F.values())
+        _AD_ADAY["n"] = len(F)
+    return _AD_ADAY["liste"]
+
+
+def _cevap_cevir(metin: str, hedef: str) -> str:
+    """Türkçe cevabı hedef dile çevirir; saklı harita izi ve "Kaynaklar:" bloğu (adresler) olduğu gibi kalır."""
+    sinir = min([m.start() for m in (_HARITA_IZ.search(metin), _KAYNAK_BLOK.search(metin)) if m] or [len(metin)])
+    bas, kuyruk = metin[:sinir], metin[sinir:]
+    ceviri = _cokdil.cevir_koruyarak(bas, "tr", hedef, _ad_adaylari())
+    return (ceviri + ("\n\n" if kuyruk and not kuyruk.startswith("\n") else "") + kuyruk) if ceviri else metin
 
 
 def _ekleri_ayir(metin: str) -> tuple[str, list[dict]]:

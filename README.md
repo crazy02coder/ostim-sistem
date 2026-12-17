@@ -69,6 +69,12 @@ Panelin sağ altındaki **Asistan** düğmesi (kısayol Ctrl/Cmd+Shift+A). Sesli
 - Model: `models/gemini-2.5-flash-native-audio-preview-12-2025`, ses Charon (ortam değişkeni `ASISTAN_MODEL`, `ASISTAN_SES`). Anahtar `data/gemini_key`; API sürümü `v1beta` açıkça verilmeli.
 - Araçlar (yalnız okur): `firma_ara`, `firma_ac`, `genel_durum`, `portal_durumu`, `kume_analizi`, `bilgi_ara`, `sayfa_ac`.
 
+## Çok dilli sohbet
+
+Ana sohbet 17 dili anlar (tr, en, de, fr, es, it, pt, ru, ar, ja, ko, zh, hi, ur, hr, et, bs). Üstteki dil seçici mikrofonu ve sesli okumayı o dile alır; yazılan sorunun dili ayrıca kendiliğinden algılanır (`py3langid`).
+
+Akış (`api/cokdil.py`, `main.sor`): soru Türkçeye çevrilir → arama ve cevap Türkçe yapılır → cevap kullanıcının diline çevrilir. Firma adları çeviriden önce `ZXQ1…` ile saklanır, sonra geri konur; "Kaynaklar" ve harita ekleri çevrilmez. Çeviri servisi cevap vermezse sohbet Türkçe devam eder. Yabancı dilde sesli okuma tarayıcının sesiyle yapılır (sunucu sesi yalnız Türkçe).
+
 ## Çeviri API
 
 ```

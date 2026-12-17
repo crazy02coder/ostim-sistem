@@ -129,12 +129,14 @@
     bot.appendChild(kap);
   }
 
-  function renderAnswer(bot, answer, ekler) {
+  function renderAnswer(bot, answer, ekler, dil) {
     bot.firstChild.textContent = answer;
+    bot.firstChild.setAttribute('dir', 'auto');
+    dil = dil || DIL;
     ekCiz(bot, ekler);
     var say = document.createElement('button'); say.type = 'button'; say.className = 'say';
     say.innerHTML = SPEAKER + '<span>Sesli dinle</span>';
-    say.addEventListener('click', function () { if (state === 'speaking') stopSpeaking(); else if (state === 'idle') speak(answer); });
+    say.addEventListener('click', function () { if (state === 'speaking') stopSpeaking(); else if (state === 'idle') speak(answer, dil); });
     bot.appendChild(say);
     thread.scrollTop = thread.scrollHeight;
   }
@@ -160,6 +162,7 @@
     var fd = new FormData();
     fd.append('soru', text);
     fd.append('sohbet', SOHBET);
+    fd.append('dil', DIL);
     sent.forEach(function (f) { fd.append('dosyalar', f, f.name); });
     var hold = new Promise(function (r) { setTimeout(r, reduced ? 200 : 1500); });   // çivilerin çıkışı görünsün
     var data = null, err = '';
@@ -191,9 +194,10 @@
     if (data.kalan != null) KALAN = data.kalan;
     gecmisYukle();
     var answer = data.cevap || '';
-    renderAnswer(bot, answer, data.ekler);
+    var cevapDil = data.dil || 'tr';
+    renderAnswer(bot, answer, data.ekler, cevapDil);
     live.textContent = 'Cevap hazır.';
-    if (byVoice) speak(answer); else setState('idle');
+    if (byVoice) speak(answer, cevapDil); else setState('idle');
   }
   function submitTyped() {
     if (state === 'speaking') stopSpeaking();
@@ -218,9 +222,9 @@
     return (/natural/.test(n) ? 8 : /premium/.test(n) ? 6 : /enhanced|geliştirilmiş|gelişmiş/.test(n) ? 5 : /online|google|siri/.test(n) ? 3 : 0)
       + (/emel/.test(n) ? 1 : 0) - (/compact|espeak/.test(n) ? 1 : 0);
   }
-  function pickVoice() {
-    var vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
-    return vs.filter(function (v) { return /^tr/i.test(v.lang); })
+  function pickVoice(dil) {
+    var vs = window.speechSynthesis ? speechSynthesis.getVoices() : [], on = (dil || 'tr').toLowerCase();
+    return vs.filter(function (v) { return (v.lang || '').toLowerCase().replace('_', '-').indexOf(on) === 0; })
       .sort(function (x, y) { return voiceScore(y) - voiceScore(x); })[0] || null;
   }
   // Kısaltmalar nokta yüzünden kesik okunmasın
@@ -229,12 +233,12 @@
     [/San\.\s*(?:ve|Ve)\s*Tic\./g, 'Sanayi ve Ticaret'], [/Müh\./g, 'Mühendislik'], [/https?:\/\/\S+/g, ''], [/[*_#`|]/g, ' ']];
   function okunur(t) { return OKUNUS.reduce(function (x, k) { return x.replace(k[0], k[1]); }, t).replace(/[ \t]+/g, ' ').trim(); }
   if (window.speechSynthesis) speechSynthesis.onvoiceschanged = pickVoice;
-  function tarayiciOku(text) {                      // yedek: tarayıcının kendi sesi
+  function tarayiciOku(text, dil) {                 // yedek ve yabancı diller: tarayıcının kendi sesi
     if (!window.speechSynthesis) { setState('idle'); showNote('Bu tarayıcı yazıyı sesli okuyamıyor.'); return; }
     speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
-    u.lang = 'tr-TR';
-    var v = pickVoice(); if (v) u.voice = v;
+    u.lang = DIL_YER[dil] || 'tr-TR';
+    var v = pickVoice(dil); if (v) u.voice = v;
     u.onboundary = function () { speakPulse = 1; };
     u.onend = u.onerror = function () { if (state === 'speaking') setState('idle'); };
     setState('speaking');
@@ -254,8 +258,9 @@
     return o.filter(function (x) { return /[0-9a-zçğıöşü]/i.test(x); });
   }
   var okuma = null;
-  function speak(text) {
+  function speak(text, dil) {
     stopSpeaking();
+    if (dil && dil !== 'tr') { tarayiciOku(text.replace(/https?:\/\/\S+/g, '').trim(), dil); return; }   // sunucu sesi yalnız Türkçe
     var temiz = okunur(text), ps = parcala(temiz), AC = window.AudioContext || window.webkitAudioContext;
     if (!ps.length) { setState('idle'); return; }
     if (!AC || !window.fetch || !window.AbortController) { tarayiciOku(temiz); return; }
@@ -310,6 +315,21 @@
     if (state === 'speaking') setState('idle');
   }
 
+  /* ---------- dil seçimi (çok dilli sohbet) ---------- */
+  var DIL_YER = { tr: 'tr-TR', en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-PT', ru: 'ru-RU', ar: 'ar-SA',
+    ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', hi: 'hi-IN', ur: 'ur-PK', hr: 'hr-HR', et: 'et-EE', bs: 'bs-BA' };
+  var DIL = 'tr';
+  try { DIL = localStorage.getItem('ostim-dil') || 'tr'; } catch (e) {}
+  if (!DIL_YER[DIL]) DIL = 'tr';
+  var dilSec = document.getElementById('dil');
+  if (dilSec) {
+    dilSec.value = DIL;
+    dilSec.addEventListener('change', function () {
+      DIL = dilSec.value;
+      try { localStorage.setItem('ostim-dil', DIL); } catch (e) {}
+    });
+  }
+
   /* ---------- mikrofon ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function releaseMic() {
@@ -338,7 +358,7 @@
 
     draft = q.value.trim(); heard = ''; heardAt = listenStart = performance.now();
     rec = new SR();
-    rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = true;
+    rec.lang = DIL_YER[DIL] || 'tr-TR'; rec.interimResults = true; rec.continuous = true;
     rec.onresult = function (e) {
       var t = '';
       for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
