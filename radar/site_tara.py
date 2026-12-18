@@ -75,6 +75,8 @@ PLATFORM = tuple(sorted(set(firma.YOLLU) | {
 # Dizin, pazar yeri, arama motoru: firmanın kendi sitesi değil
 ATLA = {d for d in arama.DIZIN if "." in d and d != "gov.tr"} | {"google.com", "google.com.tr", "goo.gl", "yandex.com.tr"}
 
+DIZIN_IZIN: set = set()   # directory sites crawled on purpose (e.g. OSTİM's own subsidiaries); filled by `site --dizin`
+
 UZANTI_ATLA = re.compile(r"\.(?:jpe?g|png|gif|webp|svg|bmp|ico|tiff?|heic|avif|mp[34]|m4[av]|avi|mov|wmv|webm|wav|ogg|"
                          r"flv|mkv|zip|rar|7z|tar|gz|tgz|bz2|xz|exe|msi|dmg|apk|iso|bin|docx?|xlsx?|pptx?|od[tsp]|rtf|"
                          r"csv|css|js|mjs|map|woff2?|ttf|otf|eot|json|xml|rss|atom|txt|dwg|dxf|stp|step|igs|iges|stl|"
@@ -318,7 +320,7 @@ def tara_site(s: dict, dur: threading.Event, _derin: int = 0) -> dict:
         return {**st, "durum": "bos", "notu": "ana sayfa boş"}
     k = kapsam_bul(ana)
     st.update(ana=ana, alan=k.anahtar)
-    if not k.tam_host and k.alan in ATLA:
+    if not k.tam_host and k.alan in ATLA and k.alan not in DIZIN_IZIN:
         return {**st, "durum": "atlandi", "notu": f"{k.alan}: dizin ya da pazar yeri, firmanın kendi sitesi değil"}
     h = y.metin
     sp = firma._sayfa(h, ana)
@@ -790,7 +792,9 @@ def main():
     a = alt.add_parser("calis")
     a.add_argument("--paralel", type=int, default=8)
     a.add_argument("--sinir", type=int, default=0)
-    alt.add_parser("site").add_argument("adres")
+    s = alt.add_parser("site")
+    s.add_argument("adres")
+    s.add_argument("--dizin", action="store_true", help="crawl even if the domain is on the directory skip list")
     alt.add_parser("durum")
     b = alt.add_parser("ara")
     b.add_argument("sorgu")
@@ -799,6 +803,8 @@ def main():
     if x.komut == "calis":
         calis(x.paralel, x.sinir)
     elif x.komut == "site":
+        if x.dizin:
+            DIZIN_IZIN.add(kapsam_bul(normal(x.adres) or x.adres).alan)
         tek(x.adres)
     elif x.komut == "durum":
         print(ozet(db()))
