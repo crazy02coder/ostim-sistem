@@ -202,10 +202,10 @@ def istirakler():
                 s = sc.execute("select site, sayfa, bitis from site where site in (?,?,?,?) order by sayfa desc limit 1",
                                [f"{p}{w}{host}" for p in ("https://", "http://") for w in ("www.", "")]).fetchone()
                 if s:
-                    son = sc.execute("select url, baslik from sayfa where site=? and (url like '%haber%' or url like '%duyuru%' or "
-                                     "url like '%etkinlik%' or url like '%blog%' or url like '%news%') and url not like '%.pdf' "
-                                     "order by id desc limit 5", (s["site"],)).fetchall()
-                    kart["arsiv"] = {"sayfa": s["sayfa"], "tarandi": s["bitis"], "son": [dict(r) for r in son]}
+                    son = sc.execute("select id, url, baslik from sayfa where site=? and tur='html' and (url like '%haber%' or "
+                                     "url like '%duyuru%' or url like '%etkinlik%' or url like '%blog%' or url like '%news%' or "
+                                     "url like '%event%' or url like '%basin%')", (s["site"],)).fetchall()
+                    kart["arsiv"] = {"sayfa": s["sayfa"], "tarandi": s["bitis"], "son": _son_duyurular(son)}
             out.append(kart)
     finally:
         if sc:
@@ -280,6 +280,39 @@ def sor(soru: str = Form(...)):
     if not cevap:
         raise HTTPException(503, "Yapay zekâ şu an cevap vermedi, biraz sonra tekrar deneyin.")
     return {"cevap": cevap.strip(), "kaynaklar": kaynak}
+
+
+_LISTE_YOL = re.compile(r"^(blog|haber\w*|duyuru\w*|etkinlik\w*|news|events?|basin\w*|category|kategori|tag|etiket|page|sayfa|arsiv)$")
+
+
+def _baslik_temiz(b: str) -> str:
+    """Drop the site name that CMSs append to page titles ("X - Ostim Radyo", "X Ostim ... A.Ş.")."""
+    b = re.sub(r"\s+", " ", b or "").strip()
+    parca = re.split(r"\s+[|–-]\s+", b)
+    if len(parca) > 1 and len(" ".join(parca[:-1])) >= 12:
+        b = " - ".join(parca[:-1])
+    b = re.sub(r"\s+ostim\b[^.]*\ba\.?\s?ş\.?$", "", b, flags=re.I).strip()
+    if b.isupper():                                  # "HAFTANIN ETKİNLİKLERİ" -> sentence case
+        b = b[:1] + b[1:].replace("I", "ı").replace("İ", "i").lower()
+    return b
+
+
+def _son_duyurular(rows, n: int = 4) -> list[dict]:
+    """Article pages only (not list/category/editor pages), newest first by CMS id in the URL, then year."""
+    out, gor = [], set()
+    for r in rows:
+        yol = [x for x in urllib.parse.urlsplit(r["url"]).path.split("/") if x]
+        if not yol or _LISTE_YOL.match(yol[-1].lower()) or yol[-1].count("-") < 2 or re.search(r"ekle|duzenle|giris|login", yol[-1]):
+            continue
+        baslik = _baslik_temiz(r["baslik"])
+        k = _katla(baslik)
+        if not baslik or k in gor:
+            continue
+        gor.add(k)
+        yil = max((int(y) for y in re.findall(r"\b(20[0-3]\d)\b", f"{r['url']} {baslik}")), default=0)
+        sira = int(m.group(1)) if (m := re.search(r"(\d{2,})/?$", r["url"])) else 0
+        out.append(((sira, yil, r["id"]), {"baslik": baslik, "url": r["url"], "yil": yil or None}))
+    return [x for _, x in sorted(out, key=lambda t: t[0], reverse=True)[:n]]
 
 
 def istirak_sohbet(q: str) -> dict | None:

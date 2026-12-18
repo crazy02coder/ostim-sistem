@@ -125,16 +125,22 @@
       `<div class="firma-izgara" id="vi-liste">${'<div class="kart">' + isk(4) + "</div>"}</div>`;
     const d = await api("/api/panel/vakif/istirakler");
     if (!$("#vi-liste", sec)) return;
-    $("#vi-liste", sec).innerHTML = d.istirakler.map((k, i) => `<article class="kart gir vk-istirak" style="--i:${i}">
-      <div class="kart-bas"><h2>${esc(k.ad)}</h2>${k.firma ? `<button class="cip mavi" data-firma="${esc(k.firma)}">Kartı</button>` : ""}</div>
-      <div class="cipler"><a class="cip" href="${esc(guvenliUrl(k.web))}" target="_blank" rel="noopener">${ik("web")} ${esc(k.web.replace(/^https?:\/\/(www\.)?/, ""))}</a>
-        <a class="cip" href="tel:${esc(k.tel.replace(/\s/g, ""))}">${ik("telefon")} ${esc(k.tel)}</a>
-        <span class="cip ${k.ilan.aktif ? "yesil" : ""}">${k.ilan.aktif} açık ilan</span>
-        ${k.arsiv ? `<span class="cip">Arşivde ${fmt.sayi(k.arsiv.sayfa)} sayfa</span>` : '<span class="cip amber">Site arşivde yok</span>'}</div>
-      ${k.haberler.length ? `<h3>Haberler</h3><ul class="liste">${k.haberler.map(h => `<li class="tik" data-haber="${esc(h.url)}"><div class="govde"><div class="ad" style="white-space:normal">${esc(h.baslik)}</div><div class="kucuk">${esc(fmt.gun(h.tarih))}</div></div></li>`).join("")}</ul>` : ""}
-      ${k.ilan.son.length ? `<h3>Açık ilanlar</h3><ul class="liste">${k.ilan.son.map(x => `<li><div class="govde"><a class="ad" style="white-space:normal" href="${esc(guvenliUrl(x.url))}" target="_blank" rel="noopener">${esc(x.baslik)}</a><div class="kucuk">${esc(fmt.gun(x.yayin))}</div></div></li>`).join("")}</ul>` : ""}
-      ${k.arsiv?.son.length ? `<h3>Sitesinde son duyurular</h3><ul class="liste">${k.arsiv.son.map(x => `<li><div class="govde"><a class="ad" style="white-space:normal" href="${esc(guvenliUrl(x.url))}" target="_blank" rel="noopener">${esc(x.baslik || x.url)}</a></div></li>`).join("")}</ul>` : ""}
-      ${!k.haberler.length && !k.ilan.son.length && !k.arsiv?.son.length ? bosDurum("Şu an gösterecek haber ya da ilan yok.") : ""}</article>`).join("");
+    const oge = (baslik, url, alt, haber) => `<li${haber ? ` class="tik" data-haber="${esc(haber)}"` : ""}>${url
+      ? `<a href="${esc(guvenliUrl(url))}" target="_blank" rel="noopener">${esc(baslik)}</a>` : `<span>${esc(baslik)}</span>`}${alt ? `<small>${esc(alt)}</small>` : ""}</li>`;
+    const bolum = (ad, ogeler) => ogeler.length ? `<section><h3>${ad} <span>${ogeler.length}</span></h3><ul>${ogeler.join("")}</ul></section>` : "";
+    $("#vi-liste", sec).innerHTML = d.istirakler.map((k, i) => {
+      const taranmis = k.arsiv && k.arsiv.sayfa > 1;
+      const govde = bolum("Haberler", k.haberler.map(h => oge(h.baslik, "", fmt.gun(h.tarih), h.url)))
+        + bolum("Açık ilanlar", k.ilan.son.map(x => oge(x.baslik, x.url, fmt.gun(x.yayin))))
+        + bolum("Sitesinden", (k.arsiv?.son || []).map(x => oge(x.baslik, x.url, x.yil ? String(x.yil) : "")));
+      return `<article class="kart gir vk-istirak" style="--i:${i}">
+      <header><h2>${esc(k.ad)}</h2>${k.firma ? `<button class="cip mavi" data-firma="${esc(k.firma)}">Kartı</button>` : ""}</header>
+      <div class="vk-meta"><a href="${esc(guvenliUrl(k.web))}" target="_blank" rel="noopener">${ik("web")} ${esc(k.web.replace(/^https?:\/\/(www\.)?/, ""))}</a>
+        <a href="tel:${esc(k.tel.replace(/\s/g, ""))}">${ik("telefon")} ${esc(k.tel)}</a></div>
+      <div class="cipler"><span class="cip ${k.ilan.aktif ? "yesil" : ""}">${k.ilan.aktif} açık ilan</span>
+        ${taranmis ? `<span class="cip">Arşivde ${fmt.sayi(k.arsiv.sayfa)} sayfa</span>` : '<span class="cip amber" title="Site bot korumalı ya da kapalı">Site taranamadı</span>'}</div>
+      ${govde || '<p class="vk-bos">Haber, ilan ya da site duyurusu yok.</p>'}</article>`;
+    }).join("");
   }
 
   // ---------------- 7. vakıf arşivine soru ----------------
