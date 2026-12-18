@@ -2619,8 +2619,9 @@ def _kume_satiri(kod: str, uye: int, secilen: int) -> str:
             + "Aşağıdakiler yalnız örnek üyelerdir; cevapta toplam sayıyı da söyle:")
 
 
-def _firma_baglam(q: str) -> str:
-    """Halka açık sohbet için firma kayıtları (risk bilgisi verilmez)."""
+def _firma_baglam(q: str, zorla: bool = False) -> str:
+    """Halka açık sohbet için firma kayıtları (risk bilgisi verilmez).
+    zorla: caller explicitly asked for a search (panel assistant tool), so search the archive even without intent words."""
     if kadro := _uni_kadro.baglam(q):      # üniversitede görev sorusu: resmî kadro kaydı yeter
         return kadro
     firmalar, tur = _firma_eslestir(q, 8, anlam=True)
@@ -2646,9 +2647,10 @@ def _firma_baglam(q: str) -> str:
                      + (f"; web: {f['web']}" if f["web"] else "") + (f"; tel: {f['telefon']}" if f["telefon"] else "")
                      + (f"; sertifikalar: {', '.join(sorted(f['sertifikalar'])[:10])}" if tur == "ad" and f["sertifikalar"] else ""))
     try:
-        konulu = re.search(r"\b(?:yapan\w*|üreten\w*|satan\w*|olan\w*|firmalar\w*|arıyorum|lazım|var mı|kimde|kimler)\b|hangi firma", b)
+        # "var mı"/"olan" also appear in questions about one named firm ("ARCA'nın EVO projesi var mı"), so they don't count here
+        konulu = re.search(r"\b(?:yapan\w*|üreten\w*|satan\w*|firmalar\w*|arıyorum|lazım|kimde|kimler)\b|hangi firma", b)
         tek = firmalar[0] if tur == "ad" and len(firmalar) == 1 and not kod and not konulu else None
-        ek = _arsiv.baglam(q, _index(), _kume.anahtar, tek, tur == "konu", anlam=_vektor.sayfa_ara)
+        ek = _arsiv.baglam(q, _index(), _kume.anahtar, tek, tur == "konu" or (zorla and not tek), anlam=_vektor.sayfa_ara)
     except Exception as e:
         print("site arşivi:", type(e).__name__, e)
         ek = ""

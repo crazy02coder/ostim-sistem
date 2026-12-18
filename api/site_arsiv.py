@@ -52,8 +52,9 @@ def _kok(k: str) -> str:
     return k[:len(k) - 3] if len(k) >= 9 else k[:6] if len(k) >= 7 else k
 
 
-def _ara(c, kel: list[str], n: int, site: str = "") -> list:
-    sorgu = " ".join(f'"{k}"*' for k in kel)
+def _ara(c, kel: list[str], n: int, site: str = "", veya: bool = False) -> list:
+    # veya: match any term instead of all (bm25 still ranks pages with more/rarer terms first)
+    sorgu = (" OR " if veya else " ").join(f'"{k}"*' for k in kel)
     ek, p = (" and s.site=?", [site]) if site else ("", [])
     return c.execute("select s.id, s.site, s.url, s.baslik, t.firmalar, substr(s.metin, 1, 20000) metin from "
                      "(select rowid, bm25(sayfa_fts, 3.0, 1.0) puan from sayfa_fts where sayfa_fts match ? order by puan limit ?) m "
@@ -133,7 +134,7 @@ def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = Fal
                           [f"{p}{w}{h}" for p in ("https://", "http://") for w in ("www.", "")]).fetchone() if h else None
             if not s:
                 return ""
-            rs = _ara(c, kel, 0, s[0])[:3] if kel else []
+            rs = (_ara(c, kel, 0, s[0])[:3] or _ara(c, kel, 0, s[0], veya=True)[:3]) if kel else []
             if not rs:                          # "ne iş yapar": tanıtım sayfası, yoksa ana sayfa
                 rs = c.execute("select id, site, url, baslik, metin from sayfa where site=? order by "
                                "(url like '%hakk%' or url like '%about%' or url like '%kurumsal%') desc, derinlik, id limit 1", (s[0],)).fetchall()

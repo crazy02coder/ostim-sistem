@@ -120,7 +120,7 @@ def a_kume_analizi(**_):
 
 
 def a_bilgi_ara(soru="", **_):
-    metin = M._firma_baglam(soru.strip()) if soru.strip() else ""
+    metin = M._firma_baglam(soru.strip(), zorla=True) if soru.strip() else ""
     return (metin[:9000] or "Bu soruyla ilgili kayıt bulunamadı."), None
 
 
@@ -160,7 +160,9 @@ ARACLAR = [
     {"name": "kume_analizi", "description": "Kümelerin (savunma, medikal, raylı sistemler vb.) üye sayıları ve analizi; kümeler sayfasını açar.",
      "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "bilgi_ara", "description": "OSTİM firma kayıtları ve firma web sitelerinin arşivinde (89 bin sayfa) serbest arama yapar; "
-     "'kim X üretiyor', 'X yapan firmalar', bir firmanın ne yaptığı gibi sorular için alıntılı bilgi döndürür.",
+     "'kim X üretiyor', 'X yapan firmalar', bir firmanın ne yaptığı, ürünleri ve projeleri gibi sorular için alıntılı bilgi döndürür. "
+     "Konuşulan bir firma hakkındaysa soruya HER ZAMAN firmanın adını da yaz (örnek: 'ARCA Yazılım EVO Destek Sistemi'); "
+     "bulunamazsa farklı kelimelerle bir kez daha dene.",
      "parameters": {"type": "OBJECT", "properties": {"soru": _s("Aranacak soru, Türkçe")}, "required": ["soru"]}},
     {"name": "sayfa_ac", "description": "Paneldeki bir sayfayı ekranda açar.",
      "parameters": {"type": "OBJECT", "properties": {"sayfa": _s(", ".join(f"{k}={v}" for k, v in SAYFALAR.items()), SAYFALAR)},
