@@ -2667,10 +2667,16 @@ def _firma_baglam(q: str, zorla: bool = False) -> str:
                      + (f"; kümeler: {', '.join(KUME_KISA.get(k, k) for k in f['kumeler'])}" if f["kumeler"] else "")
                      + (f"; web: {f['web']}" if f["web"] else "") + (f"; tel: {f['telefon']}" if f["telefon"] else "")
                      + (f"; sertifikalar: {', '.join(sorted(f['sertifikalar'])[:10])}" if tur == "ad" and f["sertifikalar"] else ""))
+    ist = _vakif.istirak_sohbet(q)
+    if ist:     # subsidiary with no firm record: drop look-alike firms, search its own site in the archive
+        firmalar = [f for f in firmalar if re.search(ist["firma"], _vakif._katla(f["ad"]))]
+        satir = [x for x in satir if not x.startswith("- ")] + [f"- {ist['ad']}: OSTİM iştiraki; web: {ist['web']}; tel: {ist['tel']}"]
     try:
         # "var mı"/"olan" also appear in questions about one named firm ("ARCA'nın EVO projesi var mı"), so they don't count here
         konulu = re.search(r"\b(?:yapan\w*|üreten\w*|satan\w*|firmalar\w*|arıyorum|lazım|kimde|kimler)\b|hangi firma", b)
         tek = firmalar[0] if tur == "ad" and len(firmalar) == 1 and not kod and not konulu else None
+        if ist and not konulu:
+            tek = ist
         ek = _arsiv.baglam(q, _index(), _kume.anahtar, tek, tur == "konu" or (zorla and not tek), anlam=_vektor.sayfa_ara)
     except Exception as e:
         print("site arşivi:", type(e).__name__, e)

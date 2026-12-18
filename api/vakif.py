@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/panel/vakif", dependencies=[Depends(_giris)])
 # Foundation's subsidiaries as listed on ostimvakfi.com/tr/istirakler (public info)
 ISTIRAKLER = [
     {"kod": "ostimtech", "firma": r"^ostim teknik univ", "ad": "OSTİM Teknik Üniversitesi", "web": "https://www.ostimteknik.edu.tr", "tel": "0312 386 10 92",
-     "ara": r"ostim ?tech|ostim teknik|ostimteknik", "is": "ostim teknik"},
+     "ara": r"ostim ?tech|ostim teknik|ostimteknik", "sohbet": r"ostim ?tech|ostim teknik univ|ostimteknik|\boteu\b", "is": "ostim teknik"},
     {"kod": "teknopark", "firma": r"^ostim teknopark", "ad": "OSTİM Teknopark", "web": "https://www.ostimteknopark.com.tr", "tel": "0312 386 37 07",
      "ara": r"teknopark", "is": "teknopark"},
     {"kod": "teknokent", "firma": r"teknokent", "ad": "ODTÜ-OSTİM Teknokent", "web": "https://www.odtuteknokent.com.tr", "tel": "0312 354 90 87",
@@ -38,7 +38,7 @@ ISTIRAKLER = [
     {"kod": "proje", "firma": r"proje (ve teknoloji )?gelisim", "ad": "OSTİM Proje ve Teknoloji Gelişim", "web": "https://www.ostimprojegelisim.com", "tel": "0312 386 01 22",
      "ara": r"proje gelisim|proje ve teknoloji gelisim", "is": "proje gelisim"},
     {"kod": "radyo", "firma": r"^ostim radyo|inovatif medya", "ad": "OSTİM Radyo (İnovatif Medya)", "web": "http://www.ostimradyo.com", "tel": "0312 386 01 22",
-     "ara": r"ostim radyo|inovatif medya", "is": "inovatif medya"},
+     "ara": r"ostim radyo|inovatif medya", "sohbet": r"ostim radyo|inovatif medya", "is": "inovatif medya"},
 ]
 # Names/domains that belong to the OSTİM institutions themselves (not brand misuse)
 KURUM = re.compile(r"ostim vakf|^ostim (osb|organize)|ostim kooperatif|ostim teknik univ|ostimtech|ostim teknopark|teknokent|"
@@ -280,3 +280,13 @@ def sor(soru: str = Form(...)):
     if not cevap:
         raise HTTPException(503, "Yapay zekâ şu an cevap vermedi, biraz sonra tekrar deneyin.")
     return {"cevap": cevap.strip(), "kaynaklar": kaynak}
+
+
+def istirak_sohbet(q: str) -> dict | None:
+    """Subsidiary named in a chat question, as a firm-like record so the archive searches its own site.
+    Only subsidiaries without their own firm record need this (OSTİMTECH, Radyo)."""
+    k = _katla(q)
+    for i in ISTIRAKLER:
+        if i.get("sohbet") and re.search(i["sohbet"], k):
+            return {"ad": i["ad"], "web": i["web"], "tel": i["tel"], "firma": i["firma"]}
+    return None
