@@ -120,26 +120,54 @@
   }
 
   // ---------------- 4. iştirakler ----------------
+  const ISTIRAK_TUR = { ostimtech: "Üniversite", teknopark: "Teknopark", teknokent: "Teknokent", yatirim: "Girişim sermayesi ve gayrimenkul",
+    proje: "Proje ve teknoloji danışmanlığı", radyo: "Radyo ve medya" };
+  const ISTIRAK_KISA = { ostimtech: "OTÜ", teknopark: "TP", teknokent: "TK", yatirim: "OY", proje: "PG", radyo: "FM" };
+  const AYLAR = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+  function tarihKutu(t) {
+    if (!t) return "<span></span>";
+    if (/^\d{4}$/.test(t)) return `<time class="vk-t"><b>${t}</b></time>`;
+    const d = new Date(t.slice(0, 10) + "T12:00:00");
+    return isNaN(d) ? '<time class="vk-t bos">—</time>' : `<time class="vk-t"><b>${d.getDate()} ${AYLAR[d.getMonth()]}</b><span>${d.getFullYear()}</span></time>`;
+  }
   async function istirak(sec) {
     sec.innerHTML = bas("İştirakler", "Vakfın bağlı kuruluş ve iştirakleri tek ekranda: haberler, açık iş ilanları ve sitelerindeki son duyurular.") +
-      `<div class="firma-izgara" id="vi-liste">${'<div class="kart">' + isk(4) + "</div>"}</div>`;
+      `<div id="vi-ozet"></div><div class="vk-akis-liste" id="vi-liste"><div class="kart">${isk(4)}</div></div>`;
     const d = await api("/api/panel/vakif/istirakler");
     if (!$("#vi-liste", sec)) return;
-    const oge = (baslik, url, alt, haber) => `<li${haber ? ` class="tik" data-haber="${esc(haber)}"` : ""}>${url
-      ? `<a href="${esc(guvenliUrl(url))}" target="_blank" rel="noopener">${esc(baslik)}</a>` : `<span>${esc(baslik)}</span>`}${alt ? `<small>${esc(alt)}</small>` : ""}</li>`;
-    const bolum = (ad, ogeler) => ogeler.length ? `<section><h3>${ad} <span>${ogeler.length}</span></h3><ul>${ogeler.join("")}</ul></section>` : "";
-    $("#vi-liste", sec).innerHTML = d.istirakler.map((k, i) => {
+    const L = d.istirakler, top = (f) => L.reduce((a, k) => a + f(k), 0);
+    $("#vi-ozet", sec).innerHTML = `<div class="vk-ozet">
+      <div><b>${L.length}</b><span>iştirak</span></div>
+      <div><b>${top(k => k.ilan.aktif)}</b><span>açık iş ilanı</span></div>
+      <div><b>${top(k => k.haberler.length)}</b><span>basında haber</span></div>
+      <div><b>${fmt.sayi(top(k => k.arsiv && k.arsiv.sayfa > 1 ? k.arsiv.sayfa : 0))}</b><span>arşivlenen sayfa</span></div></div>`;
+    $("#vi-liste", sec).innerHTML = L.map((k, i) => {
+      const akis = [
+        ...k.haberler.map(h => ({ tur: "Haber", c: "haber", b: h.baslik, h: h.url, t: h.tarih, s: h.tarih || "" })),
+        ...k.ilan.son.map(x => ({ tur: "İlan", c: "ilan", b: x.baslik, u: x.url, t: x.yayin, s: x.yayin || "" })),
+        ...(k.arsiv?.son || []).map(x => ({ tur: "Sitesi", c: "site", b: x.baslik, u: x.url, t: x.yil ? String(x.yil) : "", s: x.yil ? `${x.yil}-00` : "" })),
+      ].sort((a, b) => b.s.localeCompare(a.s)).slice(0, 5);
       const taranmis = k.arsiv && k.arsiv.sayfa > 1;
-      const govde = bolum("Haberler", k.haberler.map(h => oge(h.baslik, "", fmt.gun(h.tarih), h.url)))
-        + bolum("Açık ilanlar", k.ilan.son.map(x => oge(x.baslik, x.url, fmt.gun(x.yayin))))
-        + bolum("Sitesinden", (k.arsiv?.son || []).map(x => oge(x.baslik, x.url, x.yil ? String(x.yil) : "")));
-      return `<article class="kart gir vk-istirak" style="--i:${i}">
-      <header><h2>${esc(k.ad)}</h2>${k.firma ? `<button class="cip mavi" data-firma="${esc(k.firma)}">Kartı</button>` : ""}</header>
-      <div class="vk-meta"><a href="${esc(guvenliUrl(k.web))}" target="_blank" rel="noopener">${ik("web")} ${esc(k.web.replace(/^https?:\/\/(www\.)?/, ""))}</a>
-        <a href="tel:${esc(k.tel.replace(/\s/g, ""))}">${ik("telefon")} ${esc(k.tel)}</a></div>
-      <div class="cipler"><span class="cip ${k.ilan.aktif ? "yesil" : ""}">${k.ilan.aktif} açık ilan</span>
-        ${taranmis ? `<span class="cip">Arşivde ${fmt.sayi(k.arsiv.sayfa)} sayfa</span>` : '<span class="cip amber" title="Site bot korumalı ya da kapalı">Site taranamadı</span>'}</div>
-      ${govde || '<p class="vk-bos">Haber, ilan ya da site duyurusu yok.</p>'}</article>`;
+      return `<article class="kart gir vk-ist" style="--i:${i}">
+        <div class="vk-kimlik">
+          <div class="vk-harf" aria-hidden="true">${esc(ISTIRAK_KISA[k.kod] || k.ad.charAt(0))}</div>
+          <div class="vk-ad"><h2>${esc(k.ad)}</h2><p>${esc(ISTIRAK_TUR[k.kod] || "")}</p></div>
+          <div class="vk-baglanti">
+            <a href="${esc(guvenliUrl(k.web))}" target="_blank" rel="noopener">${ik("web")} ${esc(k.web.replace(/^https?:\/\/(www\.)?/, ""))}</a>
+            <a href="tel:${esc(k.tel.replace(/\s/g, ""))}">${ik("telefon")} ${esc(k.tel)}</a>
+            ${k.firma ? `<button class="vk-kart" data-firma="${esc(k.firma)}">Firma kartını aç</button>` : ""}
+          </div>
+          <dl class="vk-sayi">
+            <div class="${k.ilan.aktif ? "var" : ""}"><dt>Açık ilan</dt><dd>${k.ilan.aktif}</dd></div>
+            <div><dt>Arşiv</dt><dd>${taranmis ? fmt.sayi(k.arsiv.sayfa) : "—"}</dd></div>
+          </dl>
+          ${taranmis ? "" : '<p class="vk-not2">Site bot korumalı ya da açılmıyor; arşivlenemedi.</p>'}
+        </div>
+        <ol class="vk-akis">${akis.length ? akis.map(x => `<li class="${x.h ? "tik" : ""}"${x.h ? ` data-haber="${esc(x.h)}"` : ""}>
+            ${tarihKutu(x.t)}<span class="vk-tur ${x.c}">${x.tur}</span>
+            ${x.u ? `<a href="${esc(guvenliUrl(x.u))}" target="_blank" rel="noopener">${esc(x.b)}</a>` : `<span class="vk-b">${esc(x.b)}</span>`}</li>`).join("")
+          : '<li class="vk-yok">Şu an haber, açık ilan ya da site duyurusu yok.</li>'}</ol>
+      </article>`;
     }).join("");
   }
 
