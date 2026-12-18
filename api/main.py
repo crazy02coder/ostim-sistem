@@ -2535,6 +2535,22 @@ def _kokler(q: str) -> list[list[str]]:
     return out
 
 
+_SIK = {"F": None, "df": {}}
+
+
+def _sik_kelime(w: str) -> bool:
+    """True if the word appears in many firms' activity texts (an ordinary word, not a distinctive name)."""
+    F = _index()
+    if _SIK["F"] is not F:
+        df: dict = {}
+        for f in F.values():
+            for x in set(re.sub(r"[^\w\s]", " ", _kucuk(" ".join([*f["alanlar"], *f["sektorler"], *f["yetenekler"],
+                                                                   f["aciklama"][:600]]))).split()):
+                df[x] = df.get(x, 0) + 1
+        _SIK.update(F=F, df=df)
+    return _SIK["df"].get(w, 0) >= 15
+
+
 def _firma_eslestir(q: str, n: int = 8, anlam: bool = False) -> tuple[list[dict], str]:
     """(firmalar, tür). tür 'ad': soruda firma adı geçiyor; 'konu': iş/sektör eşleşmesi; '' hiçbiri.
     anlam: kelime eşleşmesi n'den az firma bulduysa anlam aramasıyla (embedding) en çok 4 firma tamamlanır;
@@ -2549,6 +2565,11 @@ def _firma_eslestir(q: str, n: int = 8, anlam: bool = False) -> tuple[list[dict]
             ilk.setdefault(a.split(" ")[0], []).append(f)
         for w in kel:
             if w in ilk and len(ilk[w]) <= 4:
+                # common word as a firm's first word ("Destek Makina"): only a name match if the rest of the
+                # question fits that firm's name too, so "EVO Destek Sistemi" doesn't pull in "Destek ..." firms
+                if _sik_kelime(w) and not all(any(p.startswith(x) for f in ilk[w] for p in _kucuk(f["ad"]).split())
+                                              for x in kel if x != w):
+                    continue
                 adda += ilk[w]
     if not adda:   # unvandaki kelimelerin başı: "arca yazılım", "ilker çelik", "aspil"
         kel = [w for w in b.split() if len(w) >= 3 and w not in _DUR_SOZ and w not in

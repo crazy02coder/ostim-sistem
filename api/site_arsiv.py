@@ -164,8 +164,13 @@ def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = Fal
             for a in aday.values():
                 a["sinif"] = 2 if a["y"] >= 2 and a["y"] > 1.5 * a["t"] else 0 if a["t"] >= 2 and a["t"] > a["y"] else 1
             sirali = sorted(aday.values(), key=lambda a: (0 if satici_soru else -a["sinif"], a["sira"]))
+            def baslikta(r):            # searched terms in the page title/url: the page is about that thing
+                b = V.katla(f"{r['baslik']} {urllib.parse.unquote(r['url'])}")
+                return sum(bool(re.search(r"\b" + re.escape(k), b)) for k in kel)
             for a in sirali[:n]:
-                f, r = a["f"], (min(a["s"], key=lambda x: -x[1]) if satici_soru else max(a["s"], key=lambda x: x[:2]))[2]
+                f = a["f"]
+                r = (max(a["s"], key=lambda x: (baslikta(x[2]), x[1])) if satici_soru
+                     else max(a["s"], key=lambda x: (baslikta(x[2]), *x[:2])))[2]
                 satir.append(f"- {f['ad']}: \"{_alinti(r['metin'], kel)}\" (sayfa: {r['url']}) [{ETIKET[a['sinif']]}]"
                              + (f"; tel: {f['telefon']}" if f["telefon"] else ""))
     except sqlite3.Error as e:
