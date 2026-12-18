@@ -177,6 +177,11 @@ const MENU = [
   { v: "ag", ad: "Gizli küme ağı", i: "ag", acik: "Kümeleri bağlayan firmalar ve yetenekler" },
   { v: "kirilgan", ad: "Kırılgan halkalar", i: "kirik", acik: "Az firmanın yaptığı işler, köprü firmalar" },
   { v: "isilan", ad: "İş ilanları", i: "is", acik: "OSTİM İstihdam ve LinkedIn ilanları, CV kontrolü" },
+  { g: "Vakıf" },
+  { v: "vakif-marka", ad: "Marka koruma", i: "kalkan", acik: "Adında ya da sitesinde OSTİM geçenler; izinli, incelenecek" },
+  { v: "vakif-dayanisma", ad: "Dayanışma", i: "kalp", acik: "Zor durumdaki üyeler için erken uyarı ve takip" },
+  { v: "vakif-istirak", ad: "İştirakler", i: "kume", acik: "Bağlı kuruluşların haberleri ve ilanları" },
+  { v: "vakif-arsiv", ad: "Vakıf arşivi", i: "belge", acik: "Vakıf belgeleri ve kitaplarına soru sor" },
   { g: "Veri" },
   { v: "haberler", ad: "Haberler", i: "haber", acik: "OSTİM ve küme haberleri" },
   { v: "isler", ad: "İşler", i: "is", nabiz: true, acik: "Zamanlanmış veri çekme işleri" },
@@ -1825,6 +1830,8 @@ window.addEventListener("scroll", () => $("#ust").classList.toggle("golgeli", sc
 window.addEventListener("resize", () => { isaretKoy(); cizgiKoy(); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (temaTercih() === "sistem") temaAyarla("sistem"); });
 
+if (window.VKF) { GORUNUM["vakif-marka"] = (sec, p) => VKF.marka(sec, p); GORUNUM["vakif-dayanisma"] = (sec, p) => VKF.dayanisma(sec, p);
+  GORUNUM["vakif-istirak"] = sec => VKF.istirak(sec); GORUNUM["vakif-arsiv"] = sec => VKF.arsiv(sec); }
 if (window.SPU) GORUNUM.uretim = (sec, p) => SPU.uretim(sec, p);
 if (window.SPK) GORUNUM.kapasite = (sec, p) => SPK.kapasite(sec, p);
 if (window.SPEK) { GORUNUM.odemeler = sec => SPEK.odemeler(sec); GORUNUM.karne = sec => SPEK.karne(sec); GORUNUM.rapor = (sec, p) => SPEK.rapor(sec, p); }

@@ -3480,3 +3480,8 @@ app.include_router(_harita.router)
 import asistan as _asistan  # noqa: E402
 _asistan.kur(_sys.modules[__name__])
 app.include_router(_asistan.router)
+
+# ---------------- OSTİM Vakfı ekranları: marka koruma, dayanışma, iştirakler, arşive soru (api/vakif.py) ----------------
+import vakif as _vakif  # noqa: E402
+_vakif.kur(_sys.modules[__name__])
+app.include_router(_vakif.router)

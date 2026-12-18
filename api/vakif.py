@@ -1,0 +1,281 @@
+"""OSTİM Vakfı ekranları: marka koruma, dayanışma (zor durumdaki üyeler), iştirakler ve vakıf arşivine soru.
+
+Veriler mevcut kaynaklardan okunur (firma dizini, site arşivi data/site.db, haberler, OSTİM İstihdam ilanları).
+Panelde yapılan işaretler ve notlar ayrı dosyada tutulur: data/vakif.db (ana veritabanına dokunulmaz).
+"""
+import json
+import re
+import sqlite3
+import time
+import urllib.parse
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+
+M = None
+
+
+def kur(ana):
+    global M
+    M = ana
+
+
+def _giris(request: Request):
+    return M.panel_auth(request)
+
+
+router = APIRouter(prefix="/api/panel/vakif", dependencies=[Depends(_giris)])
+
+# Foundation's subsidiaries as listed on ostimvakfi.com/tr/istirakler (public info)
+ISTIRAKLER = [
+    {"kod": "ostimtech", "ad": "OSTİM Teknik Üniversitesi", "web": "https://www.ostimteknik.edu.tr", "tel": "0312 386 10 92",
+     "ara": r"ostim ?tech|ostim teknik|ostimteknik", "is": "ostim teknik"},
+    {"kod": "teknopark", "ad": "OSTİM Teknopark", "web": "https://www.ostimteknopark.com.tr", "tel": "0312 386 37 07",
+     "ara": r"teknopark", "is": "teknopark"},
+    {"kod": "teknokent", "ad": "ODTÜ-OSTİM Teknokent", "web": "https://www.odtuteknokent.com.tr", "tel": "0312 354 90 87",
+     "ara": r"teknokent", "is": "teknokent"},
+    {"kod": "yatirim", "ad": "OSTİM Endüstriyel Yatırımlar (OSTİM Yatırım)", "web": "https://www.ostimyatirim.com.tr",
+     "tel": "0312 385 34 09", "ara": r"ostim yat[ıi]r[ıi]m|endustriyel yatirim", "is": "ostim yatirim"},
+    {"kod": "proje", "ad": "OSTİM Proje ve Teknoloji Gelişim", "web": "https://www.ostimprojegelisim.com", "tel": "0312 386 01 22",
+     "ara": r"proje gelisim|proje ve teknoloji gelisim", "is": "proje gelisim"},
+    {"kod": "radyo", "ad": "OSTİM Radyo (İnovatif Medya)", "web": "http://www.ostimradyo.com", "tel": "0312 386 01 22",
+     "ara": r"ostim radyo|inovatif medya", "is": "inovatif medya"},
+]
+# Names/domains that belong to the OSTİM institutions themselves (not brand misuse)
+KURUM = re.compile(r"ostim vakf|^ostim (osb|organize)|ostim kooperatif|ostim teknik univ|ostimtech|ostim teknopark|teknokent|"
+                   r"ostim (endustriyel )?yatirim|proje (ve teknoloji )?gelisim|ostim radyo|inovatif medya|ostim savunma|"
+                   r"ostim dis ticaret|ostim gazete|ostim enerjik|ostim istihdam|ostim medikal|ostim is makina")
+KURUM_ALAN = {"ostim.org.tr", "ostimvakfi.com", "ostimvakfi.org", "ostimteknik.edu.tr", "ostimteknopark.com.tr", "ostimyatirim.com.tr",
+              "ostimprojegelisim.com", "ostimradyo.com", "ostimsavunma.org", "ostimkooperatifi.com", "ostimgazetesi.com",
+              "ostimenerjik.com", "ostimdisticaret.org", "ostimistihdam.com"}
+VAKIF_SITE = ("https://www.ostimvakfi.com", "https://ostimvakfi.com", "http://www.ostimvakfi.com")
+# Latin-5 text decoded as Latin-1 in one of the archived books ("Baþkaný" -> "Başkanı")
+_BOZUK = str.maketrans({"þ": "ş", "ý": "ı", "ð": "ğ", "Þ": "Ş", "Ý": "İ", "Ð": "Ğ"})
+
+
+def _db():
+    yol = M.VERI / "vakif.db"
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(yol, timeout=10)
+    c.row_factory = sqlite3.Row
+    c.execute("create table if not exists isaret(anahtar text primary key, ekran text, durum text, notu text, kim text, zaman real)")
+    return c
+
+
+def _isaretler(ekran: str) -> dict:
+    with _db() as c:
+        return {r["anahtar"]: dict(r) for r in c.execute("select * from isaret where ekran=?", (ekran,))}
+
+
+def _site_db():
+    yol = M._arsiv.V.site_db_yol()
+    if not yol.is_file():
+        return None
+    c = sqlite3.connect(f"{yol.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def _katla(s: str) -> str:
+    return M._arsiv.V.katla(s or "")
+
+
+@router.post("/isaret")
+def isaret(request: Request, anahtar: str = Form(...), ekran: str = Form(...), durum: str = Form(""), notu: str = Form("")):
+    """Save a mark/note for a row on one of the foundation screens (empty durum and note removes it)."""
+    if ekran not in ("marka", "dayanisma") or not anahtar.strip():
+        raise HTTPException(400, "Geçersiz işaret.")
+    if durum not in ("", "izinli", "incelenecek", "takip"):
+        raise HTTPException(400, "Geçersiz durum.")
+    u = M.panel_auth(request)
+    with _db() as c:
+        if not durum and not notu.strip():
+            c.execute("delete from isaret where anahtar=?", (anahtar,))
+        else:
+            c.execute("insert or replace into isaret values (?,?,?,?,?,?)",
+                      (anahtar, ekran, durum, notu.strip()[:1000], u.get("ad", ""), time.time()))
+    return {"ok": True}
+
+
+# ---------------- 1. marka koruma ----------------
+@router.get("/marka")
+def marka():
+    """Firms whose name contains OSTİM, and archived sites whose domain contains 'ostim', excluding OSTİM's own institutions."""
+    F = M._index()
+    isr = _isaretler("marka")
+    satir = []
+    for f in F.values():
+        ad = _katla(f["ad"])
+        if "ostim" not in ad:
+            continue
+        kurum = bool(KURUM.search(ad))
+        satir.append({"anahtar": "firma:" + f["anahtar"], "tur": "firma", "ad": f["ad"], "firma": f["anahtar"], "web": f["web"],
+                      "neden": "Firma adında OSTİM geçiyor", "kurum": kurum})
+    c = _site_db()
+    if c:
+        try:
+            for r in c.execute("select site, firmalar, sayfa from site where site like '%ostim%' and sayfa>0"):
+                host = (urllib.parse.urlsplit(r["site"]).hostname or "").removeprefix("www.")
+                if "ostim" not in host:
+                    continue
+                try:
+                    sahip = json.loads(r["firmalar"] or "[]")
+                except ValueError:
+                    sahip = []
+                ad = sahip[0][1] if sahip else host
+                fa = M._kume.anahtar(ad) if sahip else ""
+                satir.append({"anahtar": "site:" + host, "tur": "site", "ad": ad, "firma": fa if fa in F else "", "web": r["site"],
+                              "neden": f"Alan adında OSTİM geçiyor ({host})", "kurum": host in KURUM_ALAN or bool(KURUM.search(_katla(ad))),
+                              "sayfa": r["sayfa"]})
+        finally:
+            c.close()
+    for s in satir:
+        m = isr.get(s["anahtar"]) or {}
+        s.update(durum=m.get("durum", ""), notu=m.get("notu", ""), kim=m.get("kim", ""), zaman=m.get("zaman"))
+    satir.sort(key=lambda s: (s["kurum"], s["durum"] == "izinli", M._tr_sira(s["ad"])))
+    return {"satirlar": satir, "say": {"toplam": len(satir), "kurum": sum(s["kurum"] for s in satir),
+                                       "incelenecek": sum(s["durum"] == "incelenecek" for s in satir),
+                                       "izinli": sum(s["durum"] == "izinli" for s in satir)}}
+
+
+# ---------------- 2. dayanışma ----------------
+@router.get("/dayanisma")
+def dayanisma():
+    """Early-warning list: insolvency notices, closed websites, no open job ads left."""
+    F = M._index()
+    isr = _isaretler("dayanisma")
+    ist = M._ist_index()
+    satir = {}
+
+    def ekle(f, isaret, agirlik, ayrinti=""):
+        s = satir.setdefault(f["anahtar"], {"anahtar": f["anahtar"], "ad": f["ad"], "kumeler": f["kumeler"], "telefon": f["telefon"],
+                                            "isaretler": [], "puan": 0})
+        s["isaretler"].append({"tur": isaret, "ayrinti": ayrinti})
+        s["puan"] += agirlik
+
+    for f in F.values():
+        if f["risk"]:
+            r = f["risk"][0]
+            ekle(f, "risk", 3, f"{r.get('tur') or r.get('kategori') or 'İlan'} · {r.get('tarih') or ''}")
+        if f["web_durum"] in M.SITE_KAPALI and f["web"]:
+            ekle(f, "site", 1, f"{f['web']} ({f['web_durum']})")
+        k = M._ist_anahtar(f["ad"])
+        l = ist.get(k) if k else None
+        if l and not any(x.get("aktif") for x in l):
+            son = max((x.get("yayin") or "" for x in l), default="")
+            ekle(f, "ilan", 1, f"{len(l)} eski ilan, son {son[:10]}" if son else f"{len(l)} eski ilan")
+    l = list(satir.values())
+    for s in l:
+        m = isr.get(s["anahtar"]) or {}
+        s.update(takip=m.get("durum") == "takip", notu=m.get("notu", ""), kim=m.get("kim", ""), zaman=m.get("zaman"))
+        s["kume"] = bool(s["kumeler"])
+    l.sort(key=lambda s: (not s["takip"], -s["puan"], not s["kume"], M._tr_sira(s["ad"])))
+    say = {t: sum(any(i["tur"] == t for i in s["isaretler"]) for s in l) for t in ("risk", "site", "ilan")}
+    say["takip"] = sum(s["takip"] for s in l)
+    return {"satirlar": l, "say": say}
+
+
+# ---------------- 4. iştirakler ----------------
+@router.get("/istirakler")
+def istirakler():
+    F = M._index()
+    ist = M._ist_index()
+    with M._ilan_db() as c:
+        haber = [dict(r) for r in c.execute("select url, kaynak, baslik, tarih, gorsel from haberler order by tarih desc limit 2000")] \
+            if "haberler" in M._tablolar(c) else []
+    sc = _site_db()
+    out = []
+    try:
+        for i in ISTIRAKLER:
+            d = re.compile(i["ara"])
+            host = urllib.parse.urlsplit(i["web"]).hostname.removeprefix("www.")
+            kart = {k: i[k] for k in ("kod", "ad", "web", "tel")}
+            kart["haberler"] = [h for h in haber if d.search(_katla(h["baslik"]))][:6]
+            ilan = [x for k, l in ist.items() if i["is"] in k for x in l]
+            kart["ilan"] = {"aktif": sum(1 for x in ilan if x.get("aktif")), "toplam": len(ilan),
+                            "son": [{"baslik": x.get("baslik"), "url": x.get("url"), "yayin": x.get("yayin")}
+                                    for x in sorted(ilan, key=lambda x: x.get("yayin") or "", reverse=True) if x.get("aktif")][:4]}
+            fa = next((f["anahtar"] for f in F.values() if d.search(_katla(f["ad"]))), "")
+            kart["firma"] = fa
+            kart["arsiv"] = None
+            if sc:
+                s = sc.execute("select site, sayfa, bitis from site where site in (?,?,?,?) order by sayfa desc limit 1",
+                               [f"{p}{w}{host}" for p in ("https://", "http://") for w in ("www.", "")]).fetchone()
+                if s:
+                    son = sc.execute("select url, baslik from sayfa where site=? and (url like '%haber%' or url like '%duyuru%' or "
+                                     "url like '%etkinlik%' or url like '%blog%' or url like '%news%') and url not like '%.pdf' "
+                                     "order by id desc limit 5", (s["site"],)).fetchall()
+                    kart["arsiv"] = {"sayfa": s["sayfa"], "tarandi": s["bitis"], "son": [dict(r) for r in son]}
+            out.append(kart)
+    finally:
+        if sc:
+            sc.close()
+    return {"istirakler": out}
+
+
+# ---------------- 7. vakıf arşivine soru ----------------
+def _baslik(r) -> str:
+    b, m = r["baslik"] or "", (r["metin"] or "")[:200].lower()
+    if b.endswith(".pdf"):
+        n = re.search(r"yayinlari\s*-\s*(\d)|yayınları\s*-\s*(\d)", _katla(m))
+        if "hayat akarken" in m:
+            return f"Hayata Dair {next(x for x in n.groups() if x)} (kitap)" if n else "Hayata Dair (kitap)"
+        if "vakıf senedi" in m or "vakif senedi" in _katla(m):
+            return "Vakıf Senedi (PDF)"
+        return "Vakıf belgesi (PDF): " + " ".join((r["metin"] or "")[:60].split())
+    return b.replace(" - OSTİM Vakfı", "")
+
+
+def _pencereler(metin: str, kel: list[str], boy: int = 700, en_cok: int = 3) -> list[str]:
+    """Up to en_cok passages around search hits (long PDFs: the relevant parts, not just the start)."""
+    metin = " ".join((metin or "").translate(_BOZUK).split())
+    duz = _katla(metin)
+    if len(duz) != len(metin):
+        return [metin[:boy * en_cok]]
+    yer = sorted({m.start() for k in kel for m in re.finditer(r"\b" + re.escape(k), duz)})
+    if not yer:
+        return [metin[:boy]]
+    out, son = [], -boy
+    for p in yer:
+        if p < son + boy:
+            continue
+        bas = max(0, p - boy // 3)
+        out.append(("…" if bas else "") + metin[bas:bas + boy] + "…")
+        son = bas
+        if len(out) >= en_cok:
+            break
+    return out
+
+
+@router.post("/sor")
+def sor(soru: str = Form(...)):
+    q = soru.strip()[:500]
+    if len(q) < 3:
+        raise HTTPException(400, "Soru çok kısa.")
+    c = _site_db()
+    if not c:
+        raise HTTPException(503, "Site arşivi bulunamadı.")
+    try:
+        s = c.execute("select site from site where site in (?,?,?) order by sayfa desc limit 1", VAKIF_SITE).fetchone()
+        if not s:
+            raise HTTPException(503, "Vakıf sitesi arşivde yok.")
+        kel = M._arsiv._kelimeler(q, {"ostim", "vakfi", "vakif", "vakfin", "vakfinin"})
+        rs = (M._arsiv._ara(c, kel, 0, s[0])[:6] or M._arsiv._ara(c, kel, 0, s[0], veya=True)[:6]) if kel else []
+        if not rs:      # nothing matched: give the model the about/history pages
+            rs = c.execute("select id, site, url, baslik, metin from sayfa where site=? and (url like '%hakkimizda%' or "
+                           "url like '%tarihce%' or url like '%amac%') limit 4", (s[0],)).fetchall()
+        kaynak, parca = [], []
+        for r in rs:
+            b = _baslik(r)
+            kaynak.append({"baslik": b, "url": r["url"]})
+            for p in _pencereler(r["metin"], kel):
+                parca.append(f"[{len(kaynak)}] {b}: {p}")
+    finally:
+        c.close()
+    baglam = "\n\n".join(parca)[:9000]
+    sistem = ("Sen OSTİM Vakfı çalışanlarına yardım eden bir arşiv asistanısın. Yalnız verilen alıntılara dayanarak kısa ve açık "
+              "Türkçe cevap ver. Her bilginin sonuna köşeli parantezle kaynak numarasını yaz, örnek [2]. Alıntılarda cevap yoksa "
+              "'Vakıf arşivinde bu bilgi yok.' de; tahmin etme.")
+    cevap = M.ask_any(f"Soru: {q}\n\nArşivden alıntılar:\n{baglam}", sistem) if baglam else ""
+    if not cevap:
+        raise HTTPException(503, "Yapay zekâ şu an cevap vermedi, biraz sonra tekrar deneyin.")
+    return {"cevap": cevap.strip(), "kaynaklar": kaynak}

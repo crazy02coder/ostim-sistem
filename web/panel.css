@@ -774,3 +774,21 @@ fieldset.kutu-f legend{font-size:12.5px;font-weight:700;color:var(--sis);padding
 .ek-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 .ek-form .g{flex:1 1 140px;min-width:0}
 .ek-gecmis{margin-top:10px}.ek-gecmis summary{cursor:pointer;font-size:13px;font-weight:560}
+
+/* OSTİM Vakfı screens (panel-vakif.js) */
+.vk-not{margin-top:6px}
+.vk-not summary{cursor:pointer;font-size:12.5px;color:var(--mavi);width:max-content}
+.vk-not form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.vk-not textarea{flex:1 1 100%;min-height:52px;resize:vertical}
+.vk-isaret{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:4px}
+.vk-isaret li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vk-ad{all:unset;cursor:pointer;font-weight:650}
+.vk-ad:hover,.vk-ad:focus-visible{text-decoration:underline}
+.vk-istirak h3{font-size:13px;margin:12px 0 4px;color:var(--sis)}
+.vk-istirak .cipler a.cip{text-decoration:none}
+.vk-sor{display:flex;gap:8px}
+.vk-sor input{flex:1}
+.vk-cevap{line-height:1.65;font-size:15px;max-width:75ch}
+.vk-cevap a{color:var(--mavi);text-decoration:none;font-weight:600}
+.vk-kaynak{margin:4px 0 0;padding-left:20px;display:grid;gap:3px;font-size:13.5px}
+@media (max-width:600px){.vk-sor{flex-direction:column}}

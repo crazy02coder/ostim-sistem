@@ -25,7 +25,9 @@ KUMELER = {"ossa": "Savunma ve havacılık", "htk": "Haberleşme teknolojileri",
 SAYFALAR = {"genel": "Genel bakış", "radar": "Zincir radarı", "projeler": "Sipariş projeleri", "uretim": "Üretim",
             "kapasite": "Kapasite", "odemeler": "Ödemeler", "karne": "Firma karnesi", "rapor": "Aylık rapor",
             "firmalar": "Firma rehberi", "kumeler": "Kümeler", "ag": "Gizli küme ağı", "kirilgan": "Kırılgan halkalar",
-            "isilan": "İş ilanları", "haberler": "Haberler", "isler": "Zamanlanmış işler"}
+            "isilan": "İş ilanları", "haberler": "Haberler", "isler": "Zamanlanmış işler",
+            "vakif-marka": "Vakıf: marka koruma", "vakif-dayanisma": "Vakıf: dayanışma (zor durumdaki üyeler)",
+            "vakif-istirak": "Vakıf: iştirakler", "vakif-arsiv": "Vakıf arşivine soru"}
 DURUMLAR = {"riskli": "risk kaydı olan", "profil": "web sitesi açık", "kopru": "iki ya da daha çok kümede",
             "site-kapali": "web sitesi kapalı", "kunyesiz": "künye bilgisi eksik"}
 ATLA = {"logo", "gorseller", "gorsel", "html", "ham", "metin_ham", "kaynaklar", "okuma", "zincir_ham"}

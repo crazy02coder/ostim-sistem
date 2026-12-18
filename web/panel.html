@@ -12,7 +12,7 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
   document.documentElement.dataset.tema = t === "sistem" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik") : t;
   if (localStorage.getItem("ostim-dar") === "1") document.documentElement.classList.add("dar-bas"); } catch (e) {}
 </script>
-<link rel="stylesheet" href="/static/panel.css?v=22">
+<link rel="stylesheet" href="/static/panel.css?v=23">
 <link rel="stylesheet" href="/static/sp.css?v=26">
 <link rel="stylesheet" href="/static/panel-siparis.css?v=20">
 <link rel="stylesheet" href="/static/panel-kapasite.css?v=1">
@@ -85,7 +85,8 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
 <script src="/static/panel-ek.js?v=1" defer></script>
 <script src="/static/panel-uretim.js?v=8" defer></script>
 <script src="/static/panel-harita.js?v=11" defer></script>
-<script src="/static/panel.js?v=24" defer></script>
+<script src="/static/panel-vakif.js?v=2" defer></script>
+<script src="/static/panel.js?v=25" defer></script>
 <script src="/static/panel-asistan.js?v=1" defer></script>
 </body>
 </html>
