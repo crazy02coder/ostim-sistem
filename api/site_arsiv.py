@@ -80,6 +80,12 @@ def _alinti(metin: str, kel: list[str]) -> str:
     return ("…" if bas else "") + metin[bas:bas + ALINTI] + ("…" if bas + ALINTI < len(metin) else "")
 
 
+def _baslikta(r, kel: list[str]) -> int:
+    """How many searched terms appear in the page title/url (the page is about that thing)."""
+    b = V.katla(f"{r['baslik']} {urllib.parse.unquote(r['url'])}").replace("-", " ").replace("/", " ")
+    return sum(bool(re.search(r"\b" + re.escape(k), b)) for k in kel)
+
+
 def _host(u: str) -> str:
     return (urllib.parse.urlsplit(u if "//" in (u or "") else "//" + (u or "")).hostname or "").removeprefix("www.")
 
@@ -134,7 +140,9 @@ def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = Fal
                           [f"{p}{w}{h}" for p in ("https://", "http://") for w in ("www.", "")]).fetchone() if h else None
             if not s:
                 return ""
-            rs = (_ara(c, kel, 0, s[0])[:3] or _ara(c, kel, 0, s[0], veya=True)[:3]) if kel else []
+            rs = (_ara(c, kel, 0, s[0])[:20] or _ara(c, kel, 0, s[0], veya=True)[:20]) if kel else []
+            # within one firm's site, a page whose title/url names the asked thing ("iştirakler", "başkan") goes first
+            rs = sorted(rs, key=lambda r: -_baslikta(r, kel))[:3]
             if not rs:                          # "ne iş yapar": tanıtım sayfası, yoksa ana sayfa
                 rs = c.execute("select id, site, url, baslik, metin from sayfa where site=? order by "
                                "(url like '%hakk%' or url like '%about%' or url like '%kurumsal%') desc, derinlik, id limit 1", (s[0],)).fetchall()
@@ -164,13 +172,10 @@ def baglam(q: str, F: dict, anahtar, firma: dict | None = None, konu: bool = Fal
             for a in aday.values():
                 a["sinif"] = 2 if a["y"] >= 2 and a["y"] > 1.5 * a["t"] else 0 if a["t"] >= 2 and a["t"] > a["y"] else 1
             sirali = sorted(aday.values(), key=lambda a: (0 if satici_soru else -a["sinif"], a["sira"]))
-            def baslikta(r):            # searched terms in the page title/url: the page is about that thing
-                b = V.katla(f"{r['baslik']} {urllib.parse.unquote(r['url'])}")
-                return sum(bool(re.search(r"\b" + re.escape(k), b)) for k in kel)
             for a in sirali[:n]:
                 f = a["f"]
-                r = (max(a["s"], key=lambda x: (baslikta(x[2]), x[1])) if satici_soru
-                     else max(a["s"], key=lambda x: (baslikta(x[2]), *x[:2])))[2]
+                r = (max(a["s"], key=lambda x: (_baslikta(x[2], kel), x[1])) if satici_soru
+                     else max(a["s"], key=lambda x: (_baslikta(x[2], kel), *x[:2])))[2]
                 satir.append(f"- {f['ad']}: \"{_alinti(r['metin'], kel)}\" (sayfa: {r['url']}) [{ETIKET[a['sinif']]}]"
                              + (f"; tel: {f['telefon']}" if f["telefon"] else ""))
     except sqlite3.Error as e:
