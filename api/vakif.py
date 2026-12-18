@@ -27,17 +27,17 @@ router = APIRouter(prefix="/api/panel/vakif", dependencies=[Depends(_giris)])
 
 # Foundation's subsidiaries as listed on ostimvakfi.com/tr/istirakler (public info)
 ISTIRAKLER = [
-    {"kod": "ostimtech", "ad": "OSTİM Teknik Üniversitesi", "web": "https://www.ostimteknik.edu.tr", "tel": "0312 386 10 92",
+    {"kod": "ostimtech", "firma": r"^ostim teknik univ", "ad": "OSTİM Teknik Üniversitesi", "web": "https://www.ostimteknik.edu.tr", "tel": "0312 386 10 92",
      "ara": r"ostim ?tech|ostim teknik|ostimteknik", "is": "ostim teknik"},
-    {"kod": "teknopark", "ad": "OSTİM Teknopark", "web": "https://www.ostimteknopark.com.tr", "tel": "0312 386 37 07",
+    {"kod": "teknopark", "firma": r"^ostim teknopark", "ad": "OSTİM Teknopark", "web": "https://www.ostimteknopark.com.tr", "tel": "0312 386 37 07",
      "ara": r"teknopark", "is": "teknopark"},
-    {"kod": "teknokent", "ad": "ODTÜ-OSTİM Teknokent", "web": "https://www.odtuteknokent.com.tr", "tel": "0312 354 90 87",
+    {"kod": "teknokent", "firma": r"teknokent", "ad": "ODTÜ-OSTİM Teknokent", "web": "https://www.odtuteknokent.com.tr", "tel": "0312 354 90 87",
      "ara": r"teknokent", "is": "teknokent"},
-    {"kod": "yatirim", "ad": "OSTİM Endüstriyel Yatırımlar (OSTİM Yatırım)", "web": "https://www.ostimyatirim.com.tr",
+    {"kod": "yatirim", "firma": r"^ostim (endustriyel )?yatirim", "ad": "OSTİM Endüstriyel Yatırımlar (OSTİM Yatırım)", "web": "https://www.ostimyatirim.com.tr",
      "tel": "0312 385 34 09", "ara": r"ostim yat[ıi]r[ıi]m|endustriyel yatirim", "is": "ostim yatirim"},
-    {"kod": "proje", "ad": "OSTİM Proje ve Teknoloji Gelişim", "web": "https://www.ostimprojegelisim.com", "tel": "0312 386 01 22",
+    {"kod": "proje", "firma": r"proje (ve teknoloji )?gelisim", "ad": "OSTİM Proje ve Teknoloji Gelişim", "web": "https://www.ostimprojegelisim.com", "tel": "0312 386 01 22",
      "ara": r"proje gelisim|proje ve teknoloji gelisim", "is": "proje gelisim"},
-    {"kod": "radyo", "ad": "OSTİM Radyo (İnovatif Medya)", "web": "http://www.ostimradyo.com", "tel": "0312 386 01 22",
+    {"kod": "radyo", "firma": r"^ostim radyo|inovatif medya", "ad": "OSTİM Radyo (İnovatif Medya)", "web": "http://www.ostimradyo.com", "tel": "0312 386 01 22",
      "ara": r"ostim radyo|inovatif medya", "is": "inovatif medya"},
 ]
 # Names/domains that belong to the OSTİM institutions themselves (not brand misuse)
@@ -194,7 +194,8 @@ def istirakler():
             kart["ilan"] = {"aktif": sum(1 for x in ilan if x.get("aktif")), "toplam": len(ilan),
                             "son": [{"baslik": x.get("baslik"), "url": x.get("url"), "yayin": x.get("yayin")}
                                     for x in sorted(ilan, key=lambda x: x.get("yayin") or "", reverse=True) if x.get("aktif")][:4]}
-            fa = next((f["anahtar"] for f in F.values() if d.search(_katla(f["ad"]))), "")
+            fd = re.compile(i["firma"])     # stricter than the news pattern: must be the subsidiary's own record
+            fa = next((f["anahtar"] for f in F.values() if fd.search(_katla(f["ad"]))), "")
             kart["firma"] = fa
             kart["arsiv"] = None
             if sc:
