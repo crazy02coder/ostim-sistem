@@ -348,3 +348,55 @@ body:has(.cekmece.acik) .ast-ac{visibility:hidden}
 @media(prefers-reduced-motion:reduce){
   body :is(.dug,.ikon-dug,.sp-ikon-dug,.f-cip):enabled:active{transform:none}
 }
+
+/* Firma rehberinin aramalı seçimleri */
+.f-bar select[hidden]{display:none!important}
+.f-bar [data-kontrol="f-sira"]{grid-column:3;grid-row:1}
+.f-bar [data-kontrol="f-sek"]{grid-column:span 2}
+.sec-dug,.sec-menu button,.sec-ara,.fk .uye-logo{
+  display:flex;align-items:center;gap:10px;min-width:0;text-align:left;color:var(--murekkep)
+}
+.sec-dug{border:1px solid var(--cizgi);border-radius:11px;background:var(--plaka);padding:6px 13px;min-height:44px;font-size:14px}
+.sec-dug:hover,.sec-dug[aria-expanded=true]{border-color:var(--mavi);box-shadow:0 0 0 3px var(--mavi-z)}
+.sec-dug>.i{transform:rotate(90deg);color:var(--sis)}
+.sec-dug[aria-expanded=true]>.i{transform:rotate(-90deg)}
+.sec-menu{position:fixed;inset:auto;margin:0;padding:7px;border:1px solid var(--cizgi);border-radius:16px;box-shadow:0 14px 44px #101f3826,0 2px 6px #101f380c;background:var(--plaka);color:var(--murekkep)}
+.sec-menu:popover-open{display:flex;flex-direction:column}
+.sec-ara{padding:0 12px;background:var(--plaka-2);border:1px solid var(--cizgi-2);border-radius:10px;color:var(--sis)}
+.sec-ara input{width:100%;min-width:0;padding:11px 0;border:none;background:transparent;font:inherit;color:var(--murekkep)}
+.sec-ara:focus-within{border-color:var(--mavi)}
+.sec-ara input:focus{outline:none}
+.sec-sonuc{margin-top:6px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sec-sonuc>p{padding:14px;color:var(--sis)}
+.sec-menu button{padding:9px 12px;width:100%;border-radius:10px;min-height:42px;font-size:14px}
+.sec-menu button:hover,.sec-menu button:focus-visible{background:var(--plaka-2);outline-offset:-2px}
+.sec-menu button[aria-pressed=true]{background:var(--mavi-z);color:var(--mavi);font-weight:650}
+.sec-ad{flex:1;min-width:0;overflow-wrap:anywhere}
+.sec-dug .sec-ad{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.sec-menu,.sec-dug) small{padding:2px 8px;font-size:12px;color:var(--sis);background:var(--plaka-2);border-radius:7px}
+:is(.sec-menu,.sec-dug) .kume-logo{display:flex;width:64px;height:32px;padding:3px;background:#fff;border-radius:6px}
+.fk .uye-logo{border:1px solid var(--cizgi-2);border-radius:9px;padding:3px 8px 3px 3px;gap:6px;font-size:12px;font-weight:580}
+.fk .uye-logo .kume-logo{border:0;width:45px;height:25px}
+.uyelikler a:hover{border-color:var(--mavi);background:var(--mavi-z)}
+.c-bolum .uyelikler{margin-top:10px}
+@media(max-width:650px){
+  .f-bar [data-kontrol="f-sira"]{grid-column:1/-1;grid-row:auto}
+  .f-bar [data-kontrol="f-sek"]{grid-column:auto}
+  .sec-dug{padding:8px;gap:5px}
+  .sec-dug small,.sec-dug .kume-logo{display:none}
+  .sec-ara input{font-size:16px}
+}
+
+/* Müşteri ödeme bildirimi */
+#t-odeme{margin-block:22px}
+#t-odeme .pt-odeme-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;margin-top:22px;padding:clamp(16px,2vw,26px);background:var(--plaka-2);border:1px solid var(--cizgi-2);border-radius:16px}
+#t-odeme .pt-odeme-form h3{grid-column:1/-1;margin:0}
+#t-odeme .alan-g{min-width:0;gap:8px;margin:0}
+#t-odeme .alan-g:nth-of-type(n+3){grid-column:1/-1}
+#t-odeme input.g{min-width:0;background-color:var(--plaka)}
+#t-odeme input[type=file]{padding:12px;border-style:dashed}
+#t-odeme .pt-odeme-form .dug.ana{grid-column:1/-1;justify-self:end;margin-top:6px;padding-inline:24px;border-radius:11px;clip-path:none}
+@media(max-width:650px){
+  #t-odeme .pt-odeme-form{grid-template-columns:minmax(0,1fr)}
+  #t-odeme .pt-odeme-form .dug.ana{width:100%}
+}

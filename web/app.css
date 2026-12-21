@@ -315,3 +315,32 @@ body:not(.has-chat) .dock{bottom:clamp(0px,4vh,66px)}
 @media(max-height:700px){body:not(.has-chat) .dock{bottom:0}.oneriler{display:none}}
 @media(max-height:480px){.motto{display:none}}
 @media(prefers-reduced-motion:reduce){.oneriler button{transition:none}.oneriler button:hover{transform:none}}
+
+/* Sohbette sahne ve mesajlar aynı ekranı paylaşır. */
+#stage{width:calc(100% - var(--gw))}
+.has-chat{--sahne:clamp(185px,33dvh,330px)}
+.has-chat .dock{width:min(980px,calc(100% - var(--gw)));padding-inline:clamp(14px,3vw,38px)}
+.has-chat .thread{gap:17px;padding:12px 8px 18px;margin-bottom:8px}
+.has-chat .thread::before{content:"";margin-top:auto}
+.has-chat .msg{flex:none;max-width:92%;font-size:clamp(16px,1.15vw,19px);line-height:1.65;padding:15px 20px;clip-path:none;border-radius:18px}
+.has-chat .msg-bot{border:1px solid #dfe5ed;border-top-left-radius:5px;box-shadow:0 4px 18px #17203309}
+.has-chat .msg-me{border-bottom-right-radius:5px}
+.has-chat .msg .say{display:flex;min-height:40px}
+body.no-gl.has-chat #fallback{padding-top:76px;height:var(--sahne)}
+body.no-gl.has-chat #fallback img{height:calc(var(--sahne) - 90px);width:auto}
+@media(min-width:1024px) and (min-height:520px){
+  .has-chat{--sol:min(42%,calc((100% - var(--gw)) * .42),620px);--yan-sahne:1}
+  .has-chat #stage{width:var(--sol);right:auto}
+  .has-chat .dock{translate:none;top:clamp(100px,14dvh,138px);left:var(--sol);right:var(--gw);width:auto;padding-left:8px;padding-right:var(--pad)}
+  .has-chat .thread::before,.has-chat .thread::after{content:"";margin-block:auto}
+  body.no-gl.has-chat #fallback{width:var(--sol);height:100%;place-items:center;padding:0}
+  body.no-gl.has-chat #fallback img{width:74%;height:auto}
+}
+@media(max-height:519px){
+  .has-chat{--sahne:74px}
+  .has-chat #stage,body.no-gl.has-chat #fallback{visibility:hidden}
+}
+@media(max-width:650px){
+  .has-chat .msg{max-width:96%;padding:12px 15px}
+  .has-chat .thread{gap:10px;padding-inline:1px}
+}

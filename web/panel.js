@@ -366,6 +366,103 @@ GORUNUM.radar = async (sec, p) => {
 };
 
 // ---------------- firma rehberi ----------------
+// Rehber seçimlerinde veri ve değişim olayları select üzerinde kalır.
+function rehberSecim(el) {
+  if (!HTMLElement.prototype.showPopover) return;
+  const etiket = el.getAttribute("aria-label");
+  const kume = el.dataset.filtre === "kume";
+  const satir = opt => {
+    const ad = opt.textContent.replace(/ \([\d.]+\)$/, "");
+    const say = opt.textContent.slice(ad.length).replace(/[()]/g, "");
+    const logo = kume && KUME_KISA[opt.value] ? kumeLogo(opt.value) : "";
+    return logo + '<span class="sec-ad">' + esc(ad) + '</span>' +
+      (say ? '<small>' + esc(say) + '</small>' : "");
+  };
+  let dug = el._dug;
+  if (!dug) {
+    dug = el._dug = document.createElement("button");
+    dug.type = "button";
+    dug.className = "sec-dug";
+    dug.dataset.kontrol = el.id;
+    dug.setAttribute("aria-haspopup","dialog");
+    dug.setAttribute("aria-expanded","false");
+    el.hidden = true;
+    el.after(dug);
+    dug.onclick = () => {
+      const pop = document.createElement("div");
+      pop.className = "sec-menu";
+      pop.popover = "auto";
+      pop.setAttribute("role","dialog");
+      pop.setAttribute("aria-label",etiket);
+      pop.innerHTML = '<div class="sec-ara">'+ik("ara")+'<input type="search" autocomplete="off"></div><div class="sec-sonuc"></div>';
+      const q = $("input",pop), liste = $(".sec-sonuc",pop);
+      q.placeholder = etiket + " ara…";
+      q.setAttribute("aria-label",q.placeholder);
+      const katla = s => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("ı","i");
+      function ciz() {
+        const ara = katla(q.value.trim());
+        liste.innerHTML = Array.from(el.options).filter(o =>
+          katla(o.textContent + (kume ? " "+(KUME_KOD[o.value] || o.value) : "")).includes(ara)
+        ).map(o => '<button type="button" data-index="'+o.index+'" aria-pressed="'+o.selected+'">'+
+          satir(o)+(o.selected ? ik("tik") : "")+'</button>').join("") || '<p role="status">Eşleşen seçenek yok.</p>';
+        liste.scrollTop = 0;
+      }
+      function yerlestir() {
+        const r = dug.getBoundingClientRect();
+        const alt = innerHeight-r.bottom-18, ust = r.top-18;
+        const yukari = alt<310 && ust>alt;
+        const w = Math.min(innerWidth-24,Math.max(300,r.width));
+        Object.assign(pop.style, {
+          width:w+"px", left:Math.max(12,Math.min(innerWidth-w-12,r.left))+"px",
+          top:yukari?"auto":r.bottom+6+"px", bottom:yukari?innerHeight-r.top+6+"px":"auto",
+          maxHeight:Math.min(420,Math.max(100,yukari?ust:alt))+"px"
+        });
+      }
+      const kapat = () => { pop.hidePopover(); dug.focus({preventScroll:true}); };
+      const sec = b => {
+        const index = Number(b.dataset.index);
+        kapat();
+        if(index === el.selectedIndex) return;
+        el.selectedIndex=index;
+        rehberSecim(el);
+        el.dispatchEvent(new Event("change",{bubbles:true}));
+      };
+      q.oninput=ciz;
+      liste.onclick=e=>{ const b=e.target.closest("button"); if(b) sec(b); };
+      pop.onkeydown=e=>{
+        if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); kapat(); return; }
+        const opts=$$("button",liste);
+        if(e.key==="Enter" && e.target===q && opts.length){ e.preventDefault(); sec(opts[0]); return; }
+        if(!["ArrowDown","ArrowUp"].includes(e.key)) return;
+        e.preventDefault();
+        const i=opts.indexOf(e.target);
+        const hedef=e.key==="ArrowDown" ? opts[i+1] : i===-1 ? opts.at(-1) : opts[i-1];
+        (hedef||q).focus();
+      };
+      pop.onfocusout=e=>{ if(e.relatedTarget && !pop.contains(e.relatedTarget)) pop.hidePopover(); };
+      const temizle = () => {
+        dug.setAttribute("aria-expanded","false");
+        window.removeEventListener("resize",yerlestir);
+        window.removeEventListener("scroll",yerlestir);
+        window.removeEventListener("hashchange",temizle);
+        pop.remove();
+      };
+      pop.addEventListener("toggle",e=>{if(e.newState==="closed") temizle();});
+      window.addEventListener("resize",yerlestir);
+      window.addEventListener("scroll",yerlestir);
+      window.addEventListener("hashchange",temizle);
+      document.body.append(pop);
+      ciz(); yerlestir(); pop.showPopover();
+      dug.setAttribute("aria-expanded","true");
+      q.focus({preventScroll:true});
+      $('button[aria-pressed=true]',liste)?.scrollIntoView({block:"nearest"});
+    };
+  }
+  const opt=el.selectedOptions[0] || el.options[0];
+  dug.innerHTML = satir(opt) + ik("ok");
+  dug.setAttribute("aria-label",etiket + ", " + opt.textContent);
+}
+
 GORUNUM.firmalar = async (sec, p) => {
   const st = { q: p.q || "", kume: p.kume || "", sektor: p.sektor || "", sertifika: p.sertifika || "", durum: p.durum || "", sirala: p.sirala || "ad", sayfa: 1 };
   sec.innerHTML = `<div class="bas"><div><h1>Firma rehberi</h1><p id="f-alt">Küme üyeleri, OSTİM firma rehberi, künye ve web sitesi bilgileri tek listede.</p></div></div>
@@ -392,12 +489,13 @@ GORUNUM.firmalar = async (sec, p) => {
     sek.innerHTML = `<option value="">Tüm sektörler</option>` + (st.sektor && !y.sektor.some(x => x.ad === st.sektor) ? `<option>${esc(st.sektor)}</option>` : "") + y.sektor.map(x => `<option value="${esc(x.ad)}">${esc(x.ad)} (${fmt.sayi(x.n)})</option>`).join("");
     ser.innerHTML = `<option value="">Tüm sertifikalar</option>` + y.sertifika.map(x => `<option value="${esc(x.ad)}">${esc(x.ad)} (${fmt.sayi(x.n)})</option>`).join("");
     sek.value = st.sektor; ser.value = st.sertifika;
+    $$(".f-bar select",sec).forEach(rehberSecim);
     const et = [st.kume && ["kume",st.kume==="yok"?"Küme dışı":kumeAd(st.kume)], st.durum && ["durum",dur.find(x=>x[0]===st.durum)?.[1] || st.durum],st.sektor && ["sektor", st.sektor], st.sertifika && ["sertifika", st.sertifika]].filter(Boolean);
     $("#f-etkin", sec).innerHTML = et.map(([k, v]) => `<button class="cip koyu" data-sil="${k}">${esc(v)} ${ik("kapat")}</button>`).join("");
   };
   const kartlar = (l, bas) => l.map((f, i) => `<button class="fk egik gir${f.risk ? " riskli" : ""}" title="${esc(f.ad)}" style="--i:${Math.min(i,6)}" data-firma="${esc(f.anahtar)}">
       <div class="fk-ust">${logoK(f)}<div style="min-width:0"><div class="ad">${esc(f.ad)}</div><div class="kucuk">${esc(f.sektorler[0] || (f.alan_sayi ? f.alan_sayi + " faaliyet alanı" : f.rehberde ? "OSTİM rehberi" : ""))}</div></div></div>
-      <div class="cipler">${f.kumeler.map(k => `<span class="uye-logo" title="${esc(kumeAd(k))}">${kumeLogo(k)}</span>`).join("")}${f.risk ? `<span class="cip kirmizi">${ik("uyari")} ilan</span>` : ""}${f.sertifikalar.slice(0, 1).map(s => `<span class="rozet">${ik("sertifika")}${esc(s)}</span>`).join("")}</div>
+      <div class="cipler">${f.kumeler.map(k => `<span class="uye-logo" title="${esc(kumeAd(k))}">${kumeLogo(k)}<span>${esc(kumeAd(k))}</span></span>`).join("")}${f.risk ? `<span class="cip kirmizi">${ik("uyari")} ilan</span>` : ""}${f.sertifikalar.slice(0, 1).map(s => `<span class="rozet">${ik("sertifika")}${esc(s)}</span>`).join("")}</div>
       <div class="fk-alt">${f.telefon ? `<span title="${esc(f.telefon)}">${ik("telefon")}</span>` : ""}${f.eposta ? `<span title="${esc(f.eposta)}">${ik("eposta")}</span>` : ""}${f.web ? `<span title="${esc(f.web)}">${ik("web")}</span>` : ""}${f.web_durum && SITE_KAPALI.includes(f.web_durum) ? `<span class="cip kirmizi">site kapalı</span>` : f.web_durum === "ok" ? '<span class="cip yesil">web profili</span>' : ""}</div></button>`).join("");
   const yukle = async (ekle = false) => {
     const istek = ++istekNo;
@@ -1154,7 +1252,7 @@ function sekmeOzet(k, f, ulasim=false) {
     haritaYukle($("#c-harita",k),f);
     return;
   }
-  k.innerHTML = `<div class="uyelikler">${f.kumeler.map(kod=>`<a href="#kumeler?k=${encodeURIComponent(kod)}">${kumeLogo(kod)}${esc(kumeAd(kod))}</a>`).join("") || "Küme üyeliği kayıtlı değil"}</div>
+  k.innerHTML = `
 
     ${f.risk.length ? `<div class="risk-yagmur" role="alert">${f.risk.slice(0, 3).map((x, i) => `<button class="risk-damla" style="--i:${i}" data-ilan="${esc(x.url)}" data-baslik="${esc(x.baslik)}">${ik("uyari")}<span><b>${esc(x.tur || TUR_AD[x.kategori] || "İlan")}</b> ${esc(fmt.gun(x.tarih))}${x.il ? ", " + esc(x.il) : ""}</span></button>`).join("")}${f.risk.length > 3 ? `<span class="risk-damla" style="--i:3">+${f.risk.length - 3} ilan</span>` : ""}</div>` : ""}
     ${r0 ? `<div class="uyari" style="margin-bottom:12px">${ik("uyari")}<span>Bu firma için ${f.risk.length} konkordato/iflas ilanı var. Son ilan: ${esc(fmt.gun(r0.tarih))}, ${esc(r0.tur || TUR_AD[r0.kategori] || "ilan")}. <button class="cip kirmizi" data-sekme-git="zincir">Zincir etkisi</button></span></div>` : ""}
@@ -1163,6 +1261,7 @@ function sekmeOzet(k, f, ulasim=false) {
       : f.ozet_hata && !f.ozet ? `<div class="uyari amber">${ik("uyari")}<span>${esc(f.ozet_hata)}</span></div><div style="margin-top:8px"><button class="dug kucuk" id="c-ozet-dug">${ik("yenile")} Tekrar dene</button></div>`
       : f.ozet ? `<p class="${f.ozet.yeni ? "yeni" : ""}">${esc(f.ozet.metin)}</p><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><span class="kucuk">Yapay zekâ özeti, ${esc(fmt.once(f.ozet.alindi))}. Yalnızca bu sayfadaki bilgilere dayanır.</span><button class="dug kucuk hayalet" id="c-ozet-dug">${ik("ai")} Yeniden çıkar</button></div>`
       : `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="kucuk">Bu firmanın ne yaptığını, zincirdeki yerini ve risk işaretlerini yapay zekâ özetlesin.</span><button class="dug kucuk ana" id="c-ozet-dug">${ik("ai")} Özet çıkar</button></div>`}</div>
+    <section class="c-bolum"><h3>Bulunduğu kümeler</h3><div class="uyelikler">${f.kumeler.map(kod=>`<a href="#kumeler?k=${encodeURIComponent(kod)}">${kumeLogo(kod)}${esc(kumeAd(kod))}</a>`).join("") || "Küme üyeliği kayıtlı değil"}</div></section>
     ${sb.length ? `<div class="c-bolum"><h3>${ik("sertifika")} Sertifikalar</h3><div class="madalyalar">${sb.map((x, i) => `<div class="madalya${x.kritik ? " kritik" : ""}" style="--i:${i}" title="${esc(x.ad)}"><span class="m-disk"><b>${esc(x.kisa)}</b></span><span class="m-yazi"><b>${esc(x.ad)}</b><small>${esc(x.anlam || "Sertifika")}</small></span></div>`).join("")}</div></div>` : ""}
     ${!telefonlar.length && !epostalar.length && !f.web ? (OKUMA && OKUMA.anahtar === f.anahtar
       ? `<div class="uyari mavi" style="margin-top:12px;align-items:center"><span class="donen"></span><span>${esc(OKUMA.metin)}. Bilgiler birkaç saniyede burada.</span></div>`

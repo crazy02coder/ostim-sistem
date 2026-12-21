@@ -689,9 +689,11 @@
       if (!fr.s) look.copy(lookT);
       key.target.position.set(lookT.x, 0, lookT.z); key.position.set(lookT.x - 6, 10, lookT.z + 7);
       var top = topBar.getBoundingClientRect().bottom, bot = dock.getBoundingClientRect().top - 6;
-      var avail = compact ? Math.max(bot - top, 150) : Math.max(bot - top, fr.H * 0.36);
+      var yan = compact && getComputedStyle(body).getPropertyValue('--yan-sahne').trim() === '1';
+      if (yan) bot = fr.H - Math.min(top, fr.H * 0.12);
+      var avail = compact ? Math.max(bot - top, 60) : Math.max(bot - top, fr.H * 0.36);
       var vspan = (ext.z1 - ext.z0) * Math.sin(EL) + 1.5, hspan = ext.x1 - ext.x0 + 0.8;
-      fr.ts = Math.min(avail / vspan, fr.W * 0.94 / hspan);
+      fr.ts = Math.min(avail / vspan, fr.W * (yan ? 0.9 : 0.94) / hspan);
       fr.tcy = top + avail / 2;
       if (!fr.s) { fr.s = fr.ts; fr.cy = fr.tcy; }
     }
