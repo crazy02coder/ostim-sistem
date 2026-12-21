@@ -656,7 +656,7 @@
       const sv = D.sevkiyatlar || [], bitik = s => S.sevkBitti(s);
       const suren = sv.filter(s => !bitik(s)), biten = sv.filter(bitik);
       bolum("gon", sv.length ? `${gonderimHtml(suren, { yazar, on: "svs", adres: D.proje?.teslim_adres }) || '<p class="kucuk sp-u-yok">Yolda ya da karar bekleyen gönderim yok.</p>'}${biten.length ? `<details class="sp-p-ac sp-u-bitik" data-u-ac="sv-biten"><summary>Tamamlanan gönderimler (${sayi(biten.length)})</summary>${gonderimHtml(biten, { yazar, on: "svb" })}</details>` : ""}` : "");
-      bolum("kargo", (D.kargo || []).map(g => S.kargo(g, { kim: "panel", son: 8, baslik: `${g.firma_ad}, ${g.kalem_ad}` })).join(""));
+      bolum("kargo", (D.kargo || []).map(g => S.kargo(g, { kim: "panel", son: Infinity, baslik: `${g.firma_ad}, ${g.kalem_ad}` })).join(""));
       bolum("yedek", y.length ? `<div class="sp-u-yedekler">${acik.map(x => yedekKart(x, yazar)).join("")}${eski.length ? `<details class="sp-p-ac" data-u-ac="eski-yedek"><summary>Kapanan çağrılar (${sayi(eski.length)})</summary><div class="sp-u-yedekler">${eski.map(x => yedekKart(x, false)).join("")}</div></details>` : ""}</div>` : "");
       bolum("foto", (D.fotolar || []).length ? fotoHtml(D.fotolar, { yazar, firma: true }) : '<p class="kucuk sp-u-yok">Henüz fotoğraf yok. Firmalar portaldan ekler; sen de bir firmanın satırına basıp ekleyebilirsin.</p>');
       bolum("gecmis", kayitHtml(D.kayitlar || [], { firma: true, hepsi }));

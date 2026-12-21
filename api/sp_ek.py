@@ -1,6 +1,7 @@
 """Sipariş portalı ekleri: ödeme takibi, firma karnesi, bekleyen mal uyarısı, aylık rapor, puan, tekrar sipariş,
 hasar fotoğrafı, müşteri şifre sıfırlama, teslimat adresi.
 
+Müşteri havaleyi yapıp bildirir (dekont isteğe bağlı); OSTİM onaylayınca alınan ödeme olur.
 Ödemeler elle işlenir (gerçek ödeme altyapısı yok): OSTİM 'müşteri şu kadar ödedi', 'firmaya şu kadar ödendi' yazar,
 sistem farkı hesaplar. siparis.py bu modülün router'ını ekler; import edilince uyarı taraması B.EK_TARAMA'ya girer.
 """
@@ -78,7 +79,16 @@ def odeme_ozet(c, pid) -> dict:
     return {"proje_id": pid, "kod": pr["kod"], "baslik": pr["baslik"], "durum": pr["durum"], "para_birimi": pr["para_birimi"],
             "onayli": onayli, "musteri": {"alinacak": round(alinacak, 2), "alinan": round(alinan, 2), "kalan": round(alinacak - alinan, 2)},
             "firmalar": firmalar, "firma_borc": round(borc, 2), "firma_odenen": round(odenen, 2), "firma_kalan": round(borc - odenen, 2),
-            "ostim_pay": round(alinacak - borc, 2), "kasada": round(alinan - odenen, 2), "satirlar": satirlar}
+            "ostim_pay": round(alinacak - borc, 2), "kasada": round(alinan - odenen, 2), "satirlar": satirlar,
+            "bildirimler": _odeme_bildirimleri(c, pid)}
+
+
+def _odeme_bildirimleri(c, pid) -> list[dict]:
+    l = [dict(r) for r in c.execute("select id, tutar, tarih, aciklama, dekont_yol, durum, neden, bildiren, karar_veren, olusturma, karar_z "
+                                    "from odeme_bildirim where proje_id=? order by id desc", (pid,))]
+    for b in l:
+        b["dekont"] = bool(b.pop("dekont_yol"))
+    return l
 
 
 @router.get("/api/panel/proje/{pid}/odeme")
@@ -108,10 +118,12 @@ def panel_odeme_ekle(pid: int, tur: str = Form(""), davet_id: str = Form(""), tu
                 raise HTTPException(400, "Ödenen firmayı seç.")
         c.execute("insert into odeme(proje_id, tur, davet_id, tutar, tarih, aciklama, kaydeden, olusturma) values (?,?,?,?,?,?,?,?)",
                   (pr["id"], tur, did, round(t, 2), tarih, aciklama, u["ad"], V.simdi()))
-        if did:
-            f = next(f for f in _firma_borclari(c, pid) if f["davet_id"] == did)
-            _sessiz(B.bildir, f"firma:{f['firma_anahtar']}", "odeme", "Ödeme yapıldı",
-                    f"{pr['kod']} için {_tl(t)} {pr['para_birimi']} ödendi.", pid, "")
+        f = next(f for f in _firma_borclari(c, pid) if f["davet_id"] == did) if did else None
+    # after commit: bildir() writes on its own connection and would wait for this write lock
+    if f:
+        _sessiz(B.bildir, f"firma:{f['firma_anahtar']}", "odeme", "Ödeme yapıldı",
+                f"{pr['kod']} için {_tl(t)} {pr['para_birimi']} ödendi.", pid, "#odemelerim")
+    _duyur(pid)
     with V.baglan() as c:
         return odeme_ozet(c, pid)
 
@@ -123,6 +135,9 @@ def panel_odeme_sil(oid: int, u: dict = Depends(Y.panel)):
         if not r:
             raise I.bulunamadi()
         c.execute("delete from odeme where id=?", (oid,))
+        # the customer's notice goes back to the approval queue
+        c.execute("update odeme_bildirim set durum='bekliyor', odeme_id=null, karar_z=null, karar_veren='' where odeme_id=?", (oid,))
+    _duyur(r["proje_id"])
     with V.baglan() as c:
         return odeme_ozet(c, r["proje_id"])
 
@@ -134,10 +149,129 @@ def panel_odemeler(u: dict = Depends(Y.panel)):
         l = [odeme_ozet(c, p) for p in pids]
     for o in l:
         o.pop("satirlar", None)
+        o["bekleyen_bildirim"] = sum(1 for b in o.pop("bildirimler") if b["durum"] == "bekliyor")
     top = lambda f: round(sum(f(o) for o in l), 2)
     return {"projeler": l, "toplam": {"alinacak": top(lambda o: o["musteri"]["alinacak"]), "alinan": top(lambda o: o["musteri"]["alinan"]),
             "firma_borc": top(lambda o: o["firma_borc"]), "firma_odenen": top(lambda o: o["firma_odenen"]),
             "ostim_pay": top(lambda o: o["ostim_pay"]), "kasada": top(lambda o: o["kasada"])}}
+
+
+# ---- müşterinin havale bildirimi ----
+BILDIRIM_BEKLEYEN = 5      # bir projede aynı anda onay bekleyebilecek bildirim
+DEKONT_TUR = ("image/jpeg", "image/png", "image/webp", "application/pdf")
+
+
+def _musteri_odeme(c, pr: dict) -> dict:
+    """Müşterinin ödeme görünümü: ne kadar, nereye, ne ödendi. Firma payları ve OSTİM payı burada yoktur."""
+    a = V.ayar()
+    o = odeme_ozet(c, pr["id"])
+    m = o["musteri"]
+    pesinat = round(m["alinacak"] * a["pesinat"] / 100, 2)
+    for b in o["bildirimler"]:
+        b.pop("karar_veren", None)
+    return {"onayli": o["onayli"], "kod": pr["kod"], "para_birimi": pr["para_birimi"], **m,
+            "pesinat_oran": a["pesinat"], "pesinat_kalan": max(0, round(pesinat - m["alinan"], 2)),
+            "hesap": {"banka": a["banka"], "iban": a["iban"], "ad": a["hesap_ad"]} if a["iban"] else None,
+            "odemeler": [{"tutar": x["tutar"], "tarih": x["tarih"]} for x in o["satirlar"] if x["tur"] == "musteri"],
+            "bildirimler": o["bildirimler"]}
+
+
+@router.get("/api/portal/talep/{pid}/odeme")
+def portal_odeme(pid: int, k: dict = Depends(Y.portal_tam)):
+    with V.baglan() as c:
+        return _musteri_odeme(c, I.talep_al(c, pid, k))
+
+
+@router.post("/api/portal/talep/{pid}/odeme", dependencies=_O)
+def portal_odeme_bildir(pid: int, tutar: str = Form(""), tarih: str = Form(""), aciklama: str = Form(""),
+                        dekont: UploadFile | None = File(None), k: dict = Depends(Y.portal_tam)):
+    t = I.sayi_oku(tutar)
+    if t is None or not 0 < t <= 1e12:
+        raise HTTPException(400, "Yatırdığınız tutarı yazın.")
+    tarih = (tarih or "").strip() or date.today().isoformat()
+    if not V.iso_tarih(tarih) or tarih > date.today().isoformat():
+        raise HTTPException(400, "Ödeme tarihi geçerli değil.")
+    aciklama = I.metin(aciklama, 0, 300, "Not en çok 300 harf olmalı.")
+
+    def denetle(c) -> dict:
+        pr = I.talep_al(c, pid, k)
+        if pr["durum"] not in ("uretimde", "tamamlandi"):
+            raise HTTPException(409, "Ödeme bildirimi teklifi onayladıktan sonra açılır.")
+        if c.execute("select count(*) from odeme_bildirim where proje_id=? and durum='bekliyor'", (pid,)).fetchone()[0] >= BILDIRIM_BEKLEYEN:
+            raise HTTPException(409, "Onay bekleyen bildirimleriniz var. OSTİM onları kontrol edince yenisini ekleyebilirsiniz.")
+        return pr
+
+    with V.baglan() as c:
+        denetle(c)
+    kayit = I.dosya_yaz(dekont.file, dekont.filename, pid) if dekont is not None and dekont.filename else None
+    try:
+        if kayit and kayit["mime"] not in DEKONT_TUR:
+            raise HTTPException(415, "Dekont PDF ya da fotoğraf olmalı.")
+        with I.yaz() as c:
+            pr = denetle(c)
+            c.execute("insert into odeme_bildirim(proje_id, tutar, tarih, aciklama, dekont_yol, dekont_ad, dekont_mime, bildiren, olusturma) "
+                      "values (?,?,?,?,?,?,?,?,?)", (pid, round(t, 2), tarih, aciklama, kayit["yol"] if kayit else "",
+                                                     kayit["ad"] if kayit else "", kayit["mime"] if kayit else "", k["unvan"], V.simdi()))
+    except BaseException:
+        if kayit:
+            kayit["tam"].unlink(missing_ok=True)
+        raise
+    _sessiz(B.bildir, "ostim", "odeme", "Müşteri ödeme yaptığını bildirdi",
+            f"{pr['kod']}: {_tl(t)} {pr['para_birimi']}{', dekont ekli' if kayit else ''}. Hesabı kontrol edip onayla.", pid, f"#projeler?id={pid}")
+    _duyur(pid)
+    with V.baglan() as c:
+        return _musteri_odeme(c, I.talep_al(c, pid, k))
+
+
+@router.post("/api/panel/odeme-bildirim/{bid}", dependencies=_O)
+def panel_odeme_bildirim(bid: int, karar: str = Form(""), neden: str = Form(""), u: dict = Depends(Y.panel)):
+    if karar not in ("onay", "ret"):
+        raise HTTPException(400, "Karar seç: onay ya da ret.")
+    neden = I.metin(neden, 0, 300, "Neden en çok 300 harf olmalı.")
+    if karar == "ret" and not neden:
+        raise HTTPException(400, "Müşteriye gösterilecek nedeni yaz.")
+    with I.yaz() as c:
+        b = V.satir(c.execute("select * from odeme_bildirim where id=?", (bid,)).fetchone())
+        if not b:
+            raise I.bulunamadi()
+        if b["durum"] != "bekliyor":
+            raise HTTPException(409, "Bu bildirim zaten sonuçlanmış.")
+        pr = I.panel_proje(c, b["proje_id"])
+        oid = None
+        if karar == "onay":
+            oid = c.execute("insert into odeme(proje_id, tur, tutar, tarih, aciklama, kaydeden, olusturma) values (?,'musteri',?,?,?,?,?)",
+                            (pr["id"], b["tutar"], b["tarih"], b["aciklama"] or "Müşteri havalesi", u["ad"], V.simdi())).lastrowid
+        c.execute("update odeme_bildirim set durum=?, neden=?, odeme_id=?, karar_veren=?, karar_z=? where id=?",
+                  (karar, neden, oid, u["ad"], V.simdi(), bid))
+        alici = B._sahip_alici(c, pr["sahip_tur"], pr["sahip_id"])
+    para = f"{_tl(b['tutar'])} {pr['para_birimi']}"
+    _sessiz(B.bildir, alici, "odeme", "Ödemeniz onaylandı" if karar == "onay" else "Ödemeniz onaylanmadı",
+            f"{pr['kod']}: {para}." + (f" {neden}" if neden else ""), pr["id"], f"#talep/{pr['id']}")
+    _duyur(pr["id"])
+    with V.baglan() as c:
+        return odeme_ozet(c, pr["id"])
+
+
+def _dekont_ver(b):
+    import siparis
+    if not b or not b["dekont_yol"]:
+        raise I.bulunamadi()
+    return siparis._dosya_yaniti({"yol": b["dekont_yol"], "ad": b["dekont_ad"], "mime": b["dekont_mime"]})
+
+
+@router.get("/api/panel/dekont/{bid}")
+def panel_dekont(bid: int, u: dict = Depends(Y.panel)):
+    with V.baglan() as c:
+        return _dekont_ver(c.execute("select * from odeme_bildirim where id=?", (bid,)).fetchone())
+
+
+@router.get("/api/portal/dekont/{bid}")
+def portal_dekont(bid: int, k: dict = Depends(Y.portal_tam)):
+    with V.baglan() as c:
+        b = c.execute("select * from odeme_bildirim where id=?", (bid,)).fetchone()
+        if b:
+            I.talep_al(c, b["proje_id"], k)
+        return _dekont_ver(b)
 
 
 @router.get("/api/portal/odemelerim")

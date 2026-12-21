@@ -11,6 +11,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,14 +69,15 @@ def ilan(url: str) -> dict:
             for it in d.get("itemListElement", []):
                 if str(it.get("item", "")).startswith("/firmalar/") and it.get("item", "").count("/") == 2:
                     firma, firma_url = it.get("name", ""), KOK + it["item"]
-    if not firma:  # bazı ilanlarda yol kırıntısı yok: <title> "Başlık | Firma | OSTİM İstihdam Ofisi"
+    gizli = "Firma bilgileri gizlenmiştir." in sat
+    if not firma and not gizli:  # bazı ilanlarda yol kırıntısı yok: <title> "Başlık | Firma | OSTİM İstihdam Ofisi"
         tl = html.unescape((re.search(r"<title>(.*?)</title>", sayfa, re.S) or [None, ""])[1]).split("|")
         if len(tl) >= 3:
             firma = tl[-2].strip()
         m = re.search(r'og:url" content="[^"]*?(/firmalar/[^/"]+)', sayfa)
         firma_url = firma_url or (KOK + m[1] if m else "")
     r = {"url": url, "tur": "staj" if "/staj-ilanlari/" in url else "is", "baslik": baslik,
-         "firma": firma, "firma_url": firma_url}
+         "firma": firma, "firma_url": firma_url, "firma_gizli": gizli}
     for i, x in enumerate(sat):
         if x in ALANLAR and i + 1 < len(sat):
             r[ANAHTAR[x]] = sat[i + 1]
@@ -91,18 +93,28 @@ def ilan(url: str) -> dict:
     return r
 
 
+BILGI_SURUM = 2      # raise when firma_bilgi changes: older records are read again
+_ADRES = re.compile(r"\b(mah(?:alle(?:si)?)?|cad(?:de(?:si)?)?|sok(?:ak|ağı)?|sk|cd|blv|bulvar[ıi]?|no|osb|organize sanayi|san(?:ayi)? sit(?:esi)?|kat|blok)\b\s*[.:/]?", re.I)
+
+
+def _adres_mi(x: str) -> bool:
+    return len(x) <= 260 and (len(_ADRES.findall(x)) >= 2 or (bool(re.search(r"\d", x)) and bool(_ADRES.search(x)) and len(x) <= 160))
+
+
 def firma_bilgi(firma_url: str) -> dict:
-    """Sitedeki firma sayfasından adres ve kısa tanıtım (ilan veren firmalar için)."""
+    """Sitedeki firma sayfasından adres ve tanıtım. İkisi de isteğe bağlı: yalnız tanıtım yazan firma çok."""
     _, sayfa = ag.getir(firma_url)
     sat = _satirlar(sayfa)
-    out = {"alindi": time.time(), "adres": "", "tanitim": ""}
-    if "Sirket Staj Ilanlari" in sat:
-        b = sat.index("Sirket Staj Ilanlari")
-        rest = sat[b + 1:b + 5]
-        if len(rest) >= 2:
-            out["adres"] = rest[1][:300] if rest[1] != "Adres" else ""
-        if len(rest) >= 3 and rest[2] != "Adres":
-            out["tanitim"] = rest[2][:1500]
+    out = {"alindi": time.time(), "v": BILGI_SURUM, "adres": "", "tanitim": ""}
+    if "Sirket Staj Ilanlari" not in sat:
+        return out
+    govde = sat[sat.index("Sirket Staj Ilanlari") + 2:]        # +2: section link, then the firm name again
+    # the site's own footer starts with "Adres" followed by OSTİM's address
+    son = next((i for i, x in enumerate(govde) if x == "Adres" and i + 1 < len(govde) and govde[i + 1].startswith("Ostim Organize Sanayi")), len(govde))
+    govde = govde[:son]
+    adres = next((x for x in govde[:4] if _adres_mi(x)), "")
+    out["adres"] = adres
+    out["tanitim"] = " ".join(x for x in govde if x != adres)[:1500]
     return out
 
 
@@ -112,6 +124,17 @@ def ostim_mi(adres: str) -> bool | None:
         return None
     a = adres.replace("İ", "i").replace("I", "ı").lower()
     return "ostim" in a
+
+
+def _sabirli(fn, url: str, dur=lambda: False):
+    """The site answers 429 when pages are read back to back: wait and try the same page again, twice at most."""
+    for bekle in (20, 60, 0):
+        try:
+            return fn(url)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or not bekle or dur():
+                raise
+            time.sleep(bekle)
 
 
 def topla(log=print, dur=lambda: False, tam: bool = False) -> dict:
@@ -131,7 +154,7 @@ def topla(log=print, dur=lambda: False, tam: bool = False) -> dict:
         if dur():
             break
         try:
-            onceki[u] = ilan(u)
+            onceki[u] = _sabirli(ilan, u, dur)
         except Exception as e:  # tek ilan hatası tüm işi durdurmaz
             hatalar.append({"url": u, "hata": f"{type(e).__name__}: {e}"[:200]})
         if i % 20 == 0:
@@ -141,15 +164,16 @@ def topla(log=print, dur=lambda: False, tam: bool = False) -> dict:
     for fu in sorted(gerek):
         if dur():
             break
-        if fu in firmalar and time.time() - firmalar[fu].get("alindi", 0) < 30 * 86400:
+        if fu in firmalar and firmalar[fu].get("v") == BILGI_SURUM and time.time() - firmalar[fu].get("alindi", 0) < 30 * 86400:
             continue
         try:
-            firmalar[fu] = firma_bilgi(fu)
+            firmalar[fu] = _sabirli(firma_bilgi, fu, dur)
         except Exception as e:
             log(f"firma okunamadı {fu}: {type(e).__name__}")
     for x in onceki.values():
         fb = firmalar.get(x.get("firma_url") or "", {})
         x["firma_adres"] = fb.get("adres", "")
+        x["firma_tanitim"] = fb.get("tanitim", "")
         x["ostim_adres"] = ostim_mi(fb.get("adres", ""))
     veri = {"kaynak": KOK, "alindi": time.time(), "ilanlar": sorted(onceki.values(), key=lambda x: x.get("yayin", ""), reverse=True),
             "firmalar": firmalar, "hatalar": hatalar}

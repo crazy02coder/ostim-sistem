@@ -408,7 +408,18 @@ def _ayar_gorunumu() -> dict:
                        "bekleyen": d.get("bekleyen", 0)},
             "whatsapp": {"acik": bool(a["wa_acik"]), "bagli": bagli, "hitap": hitap, "bugun": (d.get("wa") or {}).get("gonderildi", 0),
                          "bekleyen": (d.get("wa") or {}).get("bekliyor", 0), "hata": (d.get("wa") or {}).get("hata", 0)},
-            "portal_url": a["portal_url"]}
+            "portal_url": a["portal_url"],
+            "havale": {"banka": a["banka"], "iban": a["iban"], "hesap_ad": a["hesap_ad"], "pesinat": a["pesinat"]}}
+
+
+def _iban(s: str) -> str:
+    """TR IBAN, ISO 13616 check digits verified; empty clears it."""
+    t = "".join(s.split()).upper()
+    if not t:
+        return ""
+    if not re.fullmatch(r"TR\d{24}", t) or int("".join(str(int(ch, 36)) for ch in t[4:] + t[:4])) % 97 != 1:
+        raise HTTPException(400, "IBAN hatalı. TR ile başlayan 26 haneyi kontrol et.")
+    return t
 
 
 def _portal_url(s: str) -> str:
@@ -434,7 +445,8 @@ def panel_sp_ayar(u: dict = Depends(Y.admin)):
 def panel_sp_ayar_kaydet(eposta_acik: str | None = Form(None), adres: str | None = Form(None),
                          ad: str | None = Form(None), sifre: str | None = Form(None), sifre_sil: str | None = Form(None),
                          ostim_eposta: str | None = Form(None), wa_acik: str | None = Form(None),
-                         portal_url: str | None = Form(None), u: dict = Depends(Y.admin)):
+                         portal_url: str | None = Form(None), banka: str | None = Form(None), iban: str | None = Form(None),
+                         hesap_ad: str | None = Form(None), pesinat: str | None = Form(None), u: dict = Depends(Y.admin)):
     """Yalnız gönderilen alanlar değişir; şifre boşsa korunur ve hiçbir yanıtta dönmez."""
     yeni = {}
     if adres is not None:
@@ -446,6 +458,17 @@ def panel_sp_ayar_kaydet(eposta_acik: str | None = Form(None), adres: str | None
                                 if ostim_eposta.strip() else "")
     if portal_url is not None:
         yeni["portal_url"] = _portal_url(portal_url)
+    if banka is not None:
+        yeni["banka"] = I.metin(banka, 0, 80, "Banka adı en çok 80 harf olmalı.")
+    if hesap_ad is not None:
+        yeni["hesap_ad"] = I.metin(hesap_ad, 0, 120, "Hesap sahibi en çok 120 harf olmalı.")
+    if iban is not None:
+        yeni["iban"] = _iban(iban)
+    if pesinat is not None:
+        p = I.tam_sayi(pesinat) if pesinat.strip() else 0
+        if p is None or not 0 <= p <= 100:
+            raise HTTPException(400, "Peşinat 0 ile 100 arasında olmalı.")
+        yeni["pesinat"] = p
     if eposta_acik is not None:
         yeni["eposta_acik"] = I.evet(eposta_acik)
     if wa_acik is not None:

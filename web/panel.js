@@ -174,9 +174,11 @@ const MENU = [
   { g: "Firmalar" },
   { v: "firmalar", ad: "Firma rehberi", i: "firma", acik: "Küme üyeleri ve OSTİM rehberi bir arada" },
   { v: "kumeler", ad: "Kümeler", i: "kume", acik: "Kümeler, faaliyet alanları, üyeler" },
+  { v: "kume-aday", ad: "Küme adayları", i: "kopru", acik: "Kümeye benzeyen ama üye olmayan firmalar, internettekiler dahil" },
   { v: "ag", ad: "Gizli küme ağı", i: "ag", acik: "Kümeleri bağlayan firmalar ve yetenekler" },
   { v: "kirilgan", ad: "Kırılgan halkalar", i: "kirik", acik: "Az firmanın yaptığı işler, köprü firmalar" },
   { v: "isilan", ad: "İş ilanları", i: "is", acik: "OSTİM İstihdam ve LinkedIn ilanları, CV kontrolü" },
+  { v: "cv", ad: "CV havuzu", i: "kullanici", admin: true, acik: "Yüklenen CV'ler, uygun ilan ve firmalar" },
   { g: "Vakıf" },
   { v: "vakif-marka", ad: "Marka koruma", i: "kalkan", acik: "Adında ya da sitesinde OSTİM geçenler; izinli, incelenecek" },
   { v: "vakif-dayanisma", ad: "Dayanışma", i: "kalp", acik: "Zor durumdaki üyeler için erken uyarı ve takip" },
@@ -677,7 +679,7 @@ GORUNUM.isilan = async (sec, p) => {
     yerelSayfa($("#il-sayfa", sec), l, 15, sayfa => {
       $("#il-liste", sec).innerHTML = sayfa.map(x => {
         const e = ETK[x.etiket] || ETK.bilinmiyor;
-        const firma = x.anahtar ? `<button class="cip mavi" data-firma="${esc(x.anahtar)}">${esc(x.firma)}</button>` : `<span class="kucuk"><b>${esc(x.firma || "Firma adı verilmemiş")}</b></span>`;
+        const firma = x.anahtar ? `<button class="cip mavi" data-firma="${esc(x.anahtar)}">${esc(x.firma)}</button>` : `<span class="kucuk"><b>${esc(x.firma || (x.firma_gizli ? "Firma adını gizlemiş" : "Firma adı verilmemiş"))}</b></span>`;
         const ust = `<div class="cipler" style="margin-bottom:4px">${firma}<span class="cip ${e[0]}">${e[1]}</span>${x.kaynak === "linkedin" ? '<span class="cip mavi">LinkedIn</span>' : ""}</div>`;
         if (x.kaynak === "istihdam") return istSatir(x, ust);
         return `<li class="tik" style="align-items:flex-start"><span class="cip yesil">açık</span><div class="govde">${ust}<a class="ad" style="white-space:normal" href="${esc(guvenliUrl(x.url))}" target="_blank" rel="noopener">${esc(x.baslik)}</a>${x.ozet ? `<div class="kucuk">${esc(x.ozet.slice(0, 160))}</div>` : ""}
@@ -997,6 +999,7 @@ function cekmeceCiz(sekme, sessiz = false) {
               ${site ? `<a class="dug cam" href="${esc(site)}" target="_blank" rel="noopener">${ik("web")} Web sitesi</a>` : ""}
               <button class="dug cam" id="c-yenile">${ik("yenile")} Profili şimdi oku</button>
               ${BEN?.admin && window.SP ? `<button class="dug cam" id="c-hesap">${ik("anahtar")} Panel hesabı</button>` : ""}
+              ${BEN?.admin && window.CVH ? `<button class="dug cam" id="c-cv">${ik("kullanici")} CV bul</button>` : ""}
               ${window.SPK ? `<button class="dug cam" id="c-kapasite">${ik("gosterge")} Kapasite</button>` : ""}
               ${kumeUrl ? `<a class="dug cam" href="${esc(kumeUrl)}" target="_blank" rel="noopener">${ik("dis")} Kaynak sayfa</a>` : ""}</div></div></div>
         ${res.length ? `<div class="c-slider" id="c-slider"></div>` : ""}
@@ -1007,6 +1010,7 @@ function cekmeceCiz(sekme, sessiz = false) {
   sekmeGit(sekme, !sessiz);
   $("#c-yenile").onclick = () => sekmeGit("web").then(() => profilOku());
   const ch = $("#c-hesap"); if (ch) { ch.onclick = () => SP.firmaHesap(f); SP.firmaHesapDugme(ch, f); }
+  const cv = $("#c-cv"); if (cv) cv.onclick = () => CVH.firmaIcin(f.anahtar, f.ad);
   const ck = $("#c-kapasite"); if (ck) ck.onclick = () => SPK.firmaAc(f.anahtar, f.ad);
   if (!sessiz) setTimeout(() => $("[data-ckapat]", c)?.focus({ preventScroll: true }), 50);
 }
@@ -1478,11 +1482,28 @@ function istSatir(x, ek = "") {
     <div class="govde">${ek}<a class="ad" style="white-space:normal" href="${esc(guvenliUrl(x.url))}" target="_blank" rel="noopener">${esc(x.baslik)}</a>
     <div class="kucuk">${[x.meslek, x.calisma, x.yer].filter(Boolean).map(esc).join(" · ")}</div>
     <div class="kucuk">Yayın ${esc(fmt.gun(x.yayin))}${x.son_basvuru ? ` · son başvuru ${esc(fmt.gun(x.son_basvuru))}` : ""}</div>
+    ${x.aciklama || x.firma_tanitim || x.firma_adres ? `<details class="ist-detay" style="margin-top:6px"><summary class="kucuk" style="cursor:pointer;font-weight:600">İlan ve firma bilgisi</summary>
+      ${x.firma || x.firma_gizli ? `<div class="kucuk" style="margin-top:6px;line-height:1.55"><b>${esc(x.firma || "Firma adını gizlemiş")}</b>${x.alim ? ` · ${esc(x.alim)} kişi alınacak` : ""}${x.firma_adres ? `<br>${esc(x.firma_adres)}` : ""}${x.firma_tanitim ? `<br>${esc(x.firma_tanitim)}` : ""}${x.firma_tel ? `<br>${esc(x.firma_tel)}` : ""}${x.firma_web ? `<br><a href="${esc(guvenliUrl(x.firma_web))}" target="_blank" rel="noopener">${esc(x.firma_web)}</a>` : ""}${x.firma_url ? `<br><a href="${esc(guvenliUrl(x.firma_url))}" target="_blank" rel="noopener">Firmanın istihdam sayfası</a>` : ""}
+        ${ek && x.firma && !x.firma_tanitim && !x.firma_web ? `<br><span>Bu firmanın tanıtımı kayıtlarda yok.</span> <button type="button" class="dug kucuk" data-ilan-firma="${esc(x.firma)}">${ik("ara")} İnternette ara</button><span class="ilan-firma-son"></span>` : ""}</div>` : ""}
+      ${x.aciklama ? `<div class="kucuk" style="white-space:pre-line;max-height:300px;overflow:auto;line-height:1.55;margin-top:8px">${esc(x.aciklama)}</div>` : ""}</details>` : ""}
     <div class="c-eylem" style="margin-top:6px"><button class="dug kucuk" data-cv="istihdam" data-url="${esc(x.url)}">${ik("belge")} CV kontrol et</button></div>
     <div class="cv-kutu" hidden></div></div></li>`;
 }
 function ilanEylemBagla(k) {
   k.addEventListener("click", async ev => {
+    const fb = ev.target.closest("[data-ilan-firma]");
+    if (fb) {
+      const son = fb.parentElement.querySelector(".ilan-firma-son");
+      fb.disabled = true; son.textContent = " Aranıyor…";
+      try {
+        const d = await api("/api/panel/ilan-firma-ara?ad=" + encodeURIComponent(fb.dataset.ilanFirma));
+        const bag = (u, ad) => guvenliUrl(u) ? `<a href="${esc(guvenliUrl(u))}" target="_blank" rel="noopener">${esc(ad)}</a>` : "";
+        son.innerHTML = "<br>" + ([d.aciklama && esc(d.aciklama), d.adres && esc(d.adres), d.telefon && esc(d.telefon), d.site && "Site: " + bag(d.site, d.site), d.linkedin && bag(d.linkedin, "LinkedIn şirket sayfası")].filter(Boolean).join("<br>")
+          || (d.sonuclar.length ? "Kesin eşleşme yok. Yakın sonuçlar:<br>" + d.sonuclar.map(x => bag(x.url, x.baslik)).join("<br>") : "İnternette de bir şey bulunamadı."));
+        fb.remove();
+      } catch (e) { son.textContent = " " + e.message; fb.disabled = false; }
+      return;
+    }
     const db = ev.target.closest("[data-li-detay]");
     if (db) {
       const kutu = db.closest(".govde").querySelector(".li-detay");
@@ -1534,7 +1555,7 @@ async function sekmeKariyer(k, f) {
   api("/api/panel/firma/istihdam?anahtar=" + encodeURIComponent(f.anahtar)).then(d => {
     const kutu = $("#k-ist", k); if (!kutu) return;
     const yer = d.firma_adres ? `<div class="kucuk" style="margin-bottom:8px">${d.ostim_adres ? '<span class="cip koyu">OSTİM adresi</span>' : '<span class="cip amber">OSTİM dışı adres</span>'} ${esc(d.firma_adres)}</div>` : "";
-    kutu.innerHTML = d.toplam ? `${yer}<p class="kucuk" style="margin:0 0 8px">${d.aktif} açık, ${d.toplam - d.aktif} kapanmış ilan.${d.firma_url ? ` <a href="${esc(guvenliUrl(d.firma_url))}" target="_blank" rel="noopener">Firmanın istihdam sayfası</a>` : ""}</p>
+    kutu.innerHTML = d.toplam ? `${yer}${d.firma_tanitim ? `<p class="kucuk" style="margin:0 0 8px">${esc(d.firma_tanitim)}</p>` : ""}<p class="kucuk" style="margin:0 0 8px">${d.aktif} açık, ${d.toplam - d.aktif} kapanmış ilan.${d.firma_url ? ` <a href="${esc(guvenliUrl(d.firma_url))}" target="_blank" rel="noopener">Firmanın istihdam sayfası</a>` : ""}</p>
       <ul class="liste">${d.ilanlar.map(satir).join("")}</ul>`
       : bosDurum("OSTİM İstihdam'da bu firmanın ilanı yok.", d.alindi ? ` İlanlar günde bir yenileniyor, son çekim ${fmt.once(d.alindi)}.` : " İlanlar henüz çekilmedi.");
   }).catch(e => { const kutu = $("#k-ist", k); if (kutu) kutu.innerHTML = `<p class="kucuk">${esc(e.message)}</p>`; });
@@ -1834,6 +1855,7 @@ if (window.VKF) { GORUNUM["vakif-marka"] = (sec, p) => VKF.marka(sec, p); GORUNU
   GORUNUM["vakif-istirak"] = sec => VKF.istirak(sec); GORUNUM["vakif-arsiv"] = sec => VKF.arsiv(sec); }
 if (window.SPU) GORUNUM.uretim = (sec, p) => SPU.uretim(sec, p);
 if (window.SPK) GORUNUM.kapasite = (sec, p) => SPK.kapasite(sec, p);
+if (window.CVH) { GORUNUM.cv = sec => CVH.havuz(sec); GORUNUM["kume-aday"] = (sec, p) => KAD.adaylar(sec, p); }
 if (window.SPEK) { GORUNUM.odemeler = sec => SPEK.odemeler(sec); GORUNUM.karne = sec => SPEK.karne(sec); GORUNUM.rapor = (sec, p) => SPEK.rapor(sec, p); }
 if (window.SP) { GORUNUM.projeler = (sec, p) => SP.projeler(sec, p); const eskiZilYukle = zilYukle, eskiZilCiz = zilCiz; zilYukle = async () => { await eskiZilYukle(); SP.zilSayiYaz(); }; zilCiz = () => { eskiZilCiz(); SP.zilBolumEkle($("#zil-menu")); }; }
 // ---------------- açılış ----------------

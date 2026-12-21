@@ -279,6 +279,15 @@ create table if not exists odeme(             -- elle işlenen ödemeler: müşt
   kaydeden text not null default '', olusturma real not null);
 create index if not exists odeme_p on odeme(proje_id);
 create index if not exists odeme_d on odeme(davet_id);
+create table if not exists odeme_bildirim(    -- müşterinin "havaleyi yaptım" bildirimi; OSTİM onaylayınca odeme satırı olur
+  id integer primary key autoincrement,
+  proje_id integer not null references proje(id) on delete cascade,
+  tutar real not null, tarih text not null, aciklama text not null default '',
+  dekont_yol text not null default '', dekont_ad text not null default '', dekont_mime text not null default '',
+  durum text not null default 'bekliyor',     -- bekliyor | onay | ret
+  neden text not null default '', odeme_id integer, bildiren text not null default '', karar_veren text not null default '',
+  olusturma real not null, karar_z real);
+create index if not exists odeme_bildirim_p on odeme_bildirim(proje_id, durum);
 create table if not exists puan(              -- müşterinin bitmiş işe verdiği puan
   proje_id integer primary key references proje(id) on delete cascade,
   musteri_id integer not null, puan integer not null, yorum text not null default '', olusturma real not null);
@@ -488,6 +497,10 @@ AYAR_VARSAYILAN = {
     "ostim_eposta": "",        # isteğe bağlı: OSTİM'e yeni proje ve müşteri kararı e-postası
     "wa_acik": True,           # yöneticinin WhatsApp kendine-mesaj bildirimi
     "portal_url": "",          # e-posta bağlantıları için kök adres; boşsa son istekten
+    "banka": "",               # müşterinin havale yapacağı hesap
+    "iban": "",
+    "hesap_ad": "",
+    "pesinat": 0,              # başta istenen yüzde (0: istenmez); üretimi durdurmaz, yalnız müşteriye gösterilir
 }
 
 

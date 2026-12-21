@@ -113,3 +113,37 @@ def test_cep_dogrula_ve_whatsapp_numarasi(V, ana):
     import pytest
     with pytest.raises(Exception):
         Y.cep_dogrula("0312 354 00 00")
+
+
+def test_havale_bildirimi(V, ana, panel, istemci_yap, firmalar):
+    x = _kur(V, ana)
+    pid = x["pid"]
+    m = _musteri(istemci_yap)
+    assert panel.post("/api/panel/sp-ayar", data={"iban": "TR00 0000"}).status_code == 400
+    # example IBAN from the ISO 13616 registry
+    r = panel.post("/api/panel/sp-ayar", data={"iban": "TR33 0006 1005 1978 6457 8413 26", "hesap_ad": "Deneme", "pesinat": "30"})
+    assert r.status_code == 200 and r.json()["havale"]["iban"].startswith("TR33")
+    o = m.get(f"/api/portal/talep/{pid}/odeme").json()
+    assert o["alinacak"] == 2000 and o["pesinat_kalan"] == 600 and o["hesap"]["ad"] == "Deneme"
+    assert "firmalar" not in o and "ostim_pay" not in o and "firma_borc" not in o
+    # without a receipt, then with one
+    assert m.post(f"/api/portal/talep/{pid}/odeme", data={"tutar": "600"}).status_code == 200
+    r = m.post(f"/api/portal/talep/{pid}/odeme", data={"tutar": "400"}, files={"dekont": ("d.pdf", b"%PDF-1.4 deneme dekont icerigi", "application/pdf")})
+    assert r.status_code == 200, r.text
+    b2, b1 = r.json()["bildirimler"]
+    assert b2["dekont"] and not b1["dekont"] and r.json()["alinan"] == 0
+    assert m.get(f"/api/portal/dekont/{b2['id']}").status_code == 200 and panel.get(f"/api/panel/dekont/{b2['id']}").status_code == 200
+    assert istemci_yap().get(f"/api/portal/dekont/{b2['id']}").status_code == 401
+    assert m.post(f"/api/portal/talep/{pid}/odeme", data={"tutar": "1"}, files={"dekont": ("x.exe", b"MZ000000000000000000", "a/b")}).status_code == 415
+    assert panel.get("/api/panel/odemeler").json()["projeler"][0]["bekleyen_bildirim"] == 2
+    o = panel.post(f"/api/panel/odeme-bildirim/{b1['id']}", data={"karar": "onay"}).json()
+    assert o["musteri"]["alinan"] == 600
+    assert panel.post(f"/api/panel/odeme-bildirim/{b1['id']}", data={"karar": "onay"}).status_code == 409
+    assert panel.post(f"/api/panel/odeme-bildirim/{b2['id']}", data={"karar": "ret"}).status_code == 400
+    assert panel.post(f"/api/panel/odeme-bildirim/{b2['id']}", data={"karar": "ret", "neden": "Hesapta yok"}).status_code == 200
+    o = m.get(f"/api/portal/talep/{pid}/odeme").json()
+    assert o["alinan"] == 600 and o["pesinat_kalan"] == 0 and o["bildirimler"][0]["neden"] == "Hesapta yok"
+    # removing the approved payment puts the notice back in the queue
+    oid = panel.get(f"/api/panel/proje/{pid}/odeme").json()["satirlar"][0]["id"]
+    o = panel.post(f"/api/panel/odeme/{oid}/sil").json()
+    assert o["musteri"]["alinan"] == 0 and [b["durum"] for b in o["bildirimler"]] == ["ret", "bekliyor"]

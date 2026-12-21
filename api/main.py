@@ -3270,6 +3270,8 @@ def _isleri_kur():
     I.ekle(I.Is("istihdam", "OSTİM İstihdam ilanları", "ostimistihdam.com iş ve staj ilanları; ilan veren firmanın adresiyle "
                 "OSTİM / dışarıdan etiketi. Yeni ve aktif ilanlar okunur.", 1440,
                 lambda ctx: _istihdam.topla(log=ctx.log, dur=ctx.durdu), ilk_dk=20, kaynak="ostimistihdam.com"))
+    I.ekle(I.Is("cv", "CV eşleştirme", "CV havuzundaki adayları açık ilanlar ve firmalarla eşleştirir. Yeni ilan yoksa bir şey sormaz.", 1440,
+                lambda ctx: _cv.gunluk(log=ctx.log, dur=ctx.durdu), ilk_dk=70, kaynak="CV havuzu"))
     I.ekle(I.Is("temizlik", "Temizlik", "Süresi dolan oturumlar, eski iş kayıtları ve eski önbellek.", 1440, _temizlik, ilk_dk=90))
     I.baslat()
 
@@ -3311,7 +3313,8 @@ def panel_firma_istihdam(anahtar: str):
     alan = ("url", "tur", "baslik", "firma", "firma_url", "meslek", "calisma", "yer", "yayin", "son_basvuru", "aktif", "aciklama")
     ilk = l[0] if l else {}
     return {"ilanlar": [{k: x.get(k) for k in alan} for x in l[:30]], "toplam": len(l), "aktif": sum(1 for x in l if x.get("aktif")),
-            "firma_url": ilk.get("firma_url", ""), "firma_adres": ilk.get("firma_adres", ""), "ostim_adres": ilk.get("ostim_adres"),
+            "firma_url": ilk.get("firma_url", ""), "firma_adres": ilk.get("firma_adres", "") or f["adres"], "ostim_adres": ilk.get("ostim_adres"),
+            "firma_tanitim": ilk.get("firma_tanitim", ""),
             "alindi": _IST["alindi"], "kaynak": _istihdam.KOK}
 
 
@@ -3319,6 +3322,30 @@ def panel_firma_istihdam(anahtar: str):
 def panel_firma_linkedin(anahtar: str, yenile: int = 0):
     f = _firma_bul(anahtar)
     return _linkedin.firma(f["anahtar"], f["ad"], zorla=bool(yenile))
+
+
+def _ilan_firma_bilgi(x: dict, f: dict | None) -> dict:
+    """İlan veren firmanın adresi ve tanıtımı: istihdam sitesinde boşsa kendi firma kaydımızdan tamamlanır."""
+    f = f or {}
+    return {"firma_adres": x.get("firma_adres") or f.get("adres", ""), "firma_tanitim": x.get("firma_tanitim") or (f.get("aciklama") or "")[:900],
+            "firma_web": f.get("web", ""), "firma_tel": f.get("telefon", "")}
+
+
+@app.get("/api/panel/ilan-firma-ara", dependencies=[Depends(panel_auth)])
+def panel_ilan_firma_ara(ad: str):
+    """Kaydımızda ve istihdam sitesinde bilgisi olmayan ilan sahibini internette arar (sonuç 60 gün saklanır)."""
+    ad = " ".join(ad.split())[:160]
+    _ist_index()
+    if len(ad) < 3 or not any(x.get("firma") == ad for l in _IST["idx"].values() for x in l):
+        raise HTTPException(404, "Bu firmanın ilanı yok.")
+    try:
+        r = _arama.firma_ara("ilan:" + _ist_anahtar(ad), ad)
+    except Exception as e:
+        raise HTTPException(503, f"İnternette arama şu an çalışmıyor: {e}"[:200])
+    kg = r.get("bilgi") or {}
+    return {"site": r.get("resmi_site") or "", "linkedin": (r.get("linkedin") or {}).get("url", ""), "adres": kg.get("adres") or "",
+            "telefon": kg.get("telefon") or "", "aciklama": kg.get("aciklama") or "",
+            "sonuclar": [{"baslik": s.get("baslik", ""), "url": s.get("url", ""), "ozet": (s.get("ozet") or "")[:200]} for s in (r.get("sonuclar") or [])[:4]]}
 
 
 @app.get("/api/panel/is-ilanlari", dependencies=[Depends(panel_auth)])
@@ -3336,12 +3363,14 @@ def panel_is_ilanlari():
         k = _ist_anahtar(f["ad"])
         if k:
             ad_anahtar.setdefault(k, f["anahtar"])
-    alan = ("url", "baslik", "firma", "firma_url", "meslek", "calisma", "yer", "yayin", "son_basvuru", "aktif", "firma_adres")
+    alan = ("url", "baslik", "firma", "firma_url", "meslek", "calisma", "yer", "yayin", "son_basvuru", "aktif", "firma_adres",
+            "firma_tanitim", "firma_gizli", "aciklama", "alim")
     out = []
     for x in v.get("ilanlar", []):
         anahtar = ad_anahtar.get(_ist_anahtar(x.get("firma", ""))) if x.get("firma") else None
         etiket = "ostim" if (anahtar or x.get("ostim_adres") is True) else "disari" if x.get("ostim_adres") is False else "bilinmiyor"
-        out.append({**{k: x.get(k) for k in alan}, "kaynak": "istihdam", "anahtar": anahtar, "etiket": etiket})
+        out.append({**{k: x.get(k) for k in alan}, **_ilan_firma_bilgi(x, F.get(anahtar)), "kaynak": "istihdam", "anahtar": anahtar,
+                    "etiket": etiket})
     try:
         with _linkedin._db() as c:
             satirlar = c.execute("select anahtar, veri, alindi from linkedin_firma").fetchall()
@@ -3491,3 +3520,13 @@ app.include_router(_asistan.router)
 import vakif as _vakif  # noqa: E402
 _vakif.kur(_sys.modules[__name__])
 app.include_router(_vakif.router)
+
+# ---------------- Küme adayları: kümenin işine benzeyen ama üye olmayan firmalar (api/aday.py) ----------------
+import aday as _aday  # noqa: E402
+_aday.kur(_sys.modules[__name__])
+app.include_router(_aday.router)
+
+# ---------------- CV havuzu: yöneticinin yüklediği CV'ler, ilan ve firma eşleşmeleri (api/cv_havuz.py) ----------------
+import cv_havuz as _cv  # noqa: E402
+_cv.kur(_sys.modules[__name__])
+app.include_router(_cv.router)

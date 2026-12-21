@@ -9,6 +9,11 @@
   const kutu = (ad, v, ton = "") => `<div class="ek-kutu ${ton}"><small>${esc(ad)}</small><b>${v}</b></div>`;
 
   // ---------------- proje özetinde ödeme kartı ----------------
+  const BD = { bekliyor: ["amber", "Onay bekliyor"], onay: ["yesil", "Onaylandı"], ret: ["kirmizi", "Reddedildi"] };
+  const bildirim = o => !o.bildirimler?.length ? "" : `<h3 class="sp-p-h3" style="margin:12px 0 4px">Müşterinin ödeme bildirimleri</h3><ul class="liste">${o.bildirimler.map(b => `<li style="align-items:flex-start"><div class="govde"><b>${tl(b.tutar, o.para_birimi)}</b> <span class="cip ${BD[b.durum][0]}">${BD[b.durum][1]}</span>
+      <div class="kucuk">${esc(b.tarih)} · ${esc(b.bildiren)}${b.aciklama ? " · " + esc(b.aciklama) : ""}${b.neden ? ` · Neden: ${esc(b.neden)}` : ""}</div>
+      <div class="c-eylem" style="margin-top:6px">${b.dekont ? `<a class="dug kucuk" href="/api/panel/dekont/${b.id}" target="_blank" rel="noopener">${ik("belge")} Dekont</a>` : '<span class="kucuk">Dekont eklenmedi</span>'}
+      ${b.durum === "bekliyor" ? `<button class="dug kucuk ana" type="button" data-ek-bd="onay" data-id="${b.id}">Para geldi, onayla</button><button class="dug kucuk hayalet" type="button" data-ek-bd="ret" data-id="${b.id}">Reddet</button>` : ""}</div></div></li>`).join("")}</ul>`;
   async function odemeKart(el) {
     if (!el) return;
     const pid = el.dataset.ekOdeme;
@@ -20,6 +25,7 @@
           ${kutu("Firmalara düşen", tl(o.firma_borc, pb))}${kutu("Firmalara ödenen", tl(o.firma_odenen, pb), "yesil")}${kutu("Firmalara borç", tl(o.firma_kalan, pb), o.firma_kalan > 0 ? "amber" : "")}
           ${kutu("OSTİM payı", tl(o.ostim_pay, pb), "koyu")}${kutu("Kasada (alınan − ödenen)", tl(o.kasada, pb))}</div>
         ${o.firmalar.length ? `<ul class="liste ek-firma">${o.firmalar.map(f => `<li><div class="govde"><b>${esc(f.firma_ad)}</b><div class="kucuk">Hak ediş ${tl(f.borc, pb)} · ödenen ${tl(f.odenen, pb)}</div></div><span class="cip ${f.kalan > 0.009 ? "amber" : "yesil"}">${f.kalan > 0.009 ? `${tl(f.kalan, pb)} kaldı` : "Ödendi"}</span></li>`).join("")}</ul>` : ""}
+        ${bildirim(o)}
         ${o.satirlar.length ? `<details class="ek-gecmis"><summary>Ödeme kayıtları (${o.satirlar.length})</summary><ul class="liste">${o.satirlar.map(s => `<li><div class="govde"><b>${s.tur === "musteri" ? "Müşteriden alındı" : `${esc(s.firma_ad)} firmasına ödendi`}: ${tl(s.tutar, pb)}</b><div class="kucuk">${esc(s.tarih)}${s.aciklama ? " · " + esc(s.aciklama) : ""} · ${esc(s.kaydeden)}</div></div><button class="dug kucuk hayalet" data-ek-odeme-sil="${s.id}" aria-label="Ödeme kaydını sil">Sil</button></li>`).join("")}</ul></details>` : ""}
         ${o.onayli ? `<form class="ek-form" data-ek-odeme-form>
           <select class="g" name="tur" aria-label="Ödeme türü"><option value="musteri">Müşteriden alındı</option>${firmaSec ? '<option value="firma">Firmaya ödendi</option>' : ""}</select>
@@ -41,6 +47,15 @@
     };
     el.innerHTML = isk(3);
     el.onclick = async e => {
+      const bd = e.target.closest("[data-ek-bd]");
+      if (bd) {
+        const karar = bd.dataset.ekBd, neden = karar === "ret" ? prompt("Müşteriye gösterilecek neden:", "Hesapta bu tutar görünmüyor.") : "";
+        if (neden === null || (karar === "onay" && !confirm("Para hesaba geçti mi? Onaylayınca alınan ödeme olarak yazılır."))) return;
+        bd.disabled = true;
+        try { ciz(await post(`/api/panel/odeme-bildirim/${bd.dataset.id}`, { karar, neden: neden.trim() })); tost(karar === "onay" ? "Ödeme onaylandı." : "Bildirim reddedildi, müşteriye haber verildi."); }
+        catch (x) { tost(x.message, true); bd.disabled = false; }
+        return;
+      }
       const b = e.target.closest("[data-ek-odeme-sil]");
       if (!b || !confirm("Bu ödeme kaydı silinsin mi?")) return;
       try { ciz(await post(`/api/panel/odeme/${b.dataset.ekOdemeSil}/sil`)); } catch (x) { tost(x.message, true); }
@@ -62,13 +77,13 @@
 
   // ---------------- sayfa: ödemeler ----------------
   async function odemeler(sec) {
-    sec.innerHTML = `<div class="bas"><div><h1>Ödemeler</h1><p>Onaylanan işlerde müşteriden alınacak, firmalara ödenecek ve OSTİM'e kalan. Ödemeleri projenin özet sekmesinden elle işleyin.</p></div></div><div id="ek-o">${isk(5)}</div>`;
+    sec.innerHTML = `<div class="bas"><div><h1>Ödemeler</h1><p>Onaylanan işlerde müşteriden alınacak, firmalara ödenecek ve OSTİM'e kalan. Müşteri havaleyi bildirince projenin özet sekmesinden onaylanır; ödemeler oradan elle de işlenir.</p></div></div><div id="ek-o">${isk(5)}</div>`;
     const d = await api("/api/panel/odemeler");
     const t = d.toplam;
     $("#ek-o", sec).innerHTML = `<div class="ek-kutular">${kutu("Müşterilerden alınacak", tl(t.alinacak))}${kutu("Alınan", tl(t.alinan), "yesil")}${kutu("Müşteri borcu", tl(t.alinacak - t.alinan), "amber")}
         ${kutu("Firmalara düşen", tl(t.firma_borc))}${kutu("Firmalara ödenen", tl(t.firma_odenen), "yesil")}${kutu("Firmalara borç", tl(t.firma_borc - t.firma_odenen), "amber")}${kutu("OSTİM payı", tl(t.ostim_pay), "koyu")}${kutu("Kasada", tl(t.kasada))}</div>
       <div class="kart">${d.projeler.length ? `<div class="tablo-kap"><table class="tablo"><thead><tr><th>Proje</th><th>Müşteri ödedi mi</th><th>Firmalara ödendi mi</th><th>OSTİM payı</th></tr></thead><tbody>
-        ${d.projeler.map(o => `<tr class="tik" data-git="projeler?id=${o.proje_id}"><td><b>${esc(o.kod || "")}</b><div class="kucuk">${esc(o.baslik)}</div></td>
+        ${d.projeler.map(o => `<tr class="tik" data-git="projeler?id=${o.proje_id}"><td><b>${esc(o.kod || "")}</b><div class="kucuk">${esc(o.baslik)}</div>${o.bekleyen_bildirim ? `<span class="cip kirmizi">${o.bekleyen_bildirim} ödeme bildirimi onay bekliyor</span>` : ""}</td>
           <td>${o.musteri.kalan > 0.009 ? `<span class="cip amber">${tl(o.musteri.kalan, o.para_birimi)} bekliyor</span>` : '<span class="cip yesil">Ödedi</span>'}<div class="kucuk">${tl(o.musteri.alinan, o.para_birimi)} / ${tl(o.musteri.alinacak, o.para_birimi)}</div></td>
           <td>${o.firma_kalan > 0.009 ? `<span class="cip amber">${tl(o.firma_kalan, o.para_birimi)} borç</span>` : '<span class="cip yesil">Ödendi</span>'}<div class="kucuk">${tl(o.firma_odenen, o.para_birimi)} / ${tl(o.firma_borc, o.para_birimi)}</div></td>
           <td><b>${tl(o.ostim_pay, o.para_birimi)}</b></td></tr>`).join("")}</tbody></table></div>` : bosDurum("Onaylanan iş yok.", "Müşteri teklifi onaylayınca burada görünür.")}</div>`;

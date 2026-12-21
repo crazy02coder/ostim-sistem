@@ -1573,14 +1573,14 @@
   // ---------------- ayarlar ----------------
   async function ayarAc() {
     if (!BEN?.admin) return;
-    const kap = modalSP("Sipariş portalı ayarları", "E-posta, WhatsApp ve portal adresi", S.iskelet(4));
+    const kap = modalSP("Sipariş portalı ayarları", "E-posta, WhatsApp, portal adresi ve havale hesabı", S.iskelet(4));
     let a;
     try { a = await api("/api/panel/sp-ayar"); }
     catch (e) { const k = kap(); if (k) k.innerHTML = bosDurum("Ayarlar alınamadı.", e.message); return; }
     const k = kap();
     if (!k) return;
     D.portalUrl = a.portal_url || "";
-    const e = a.eposta || {}, w = a.whatsapp || {};
+    const e = a.eposta || {}, w = a.whatsapp || {}, h = a.havale || {};
     k.innerHTML = `<form class="form-iz sp-p-ayar" novalidate>
       <fieldset class="kutu-f"><legend>E-posta</legend>
         <label class="anahtar"><input type="checkbox" name="eposta_acik"${e.acik ? " checked" : ""}> E-posta bildirimleri açık</label>
@@ -1602,6 +1602,15 @@
       </fieldset>
       <fieldset class="kutu-f"><legend>Portal</legend>
         <label class="alan-g">Portal adresi<input class="g" name="portal_url" type="url" inputmode="url" spellcheck="false" value="${esc(a.portal_url || "")}" placeholder="${esc(location.origin)}"><small class="kucuk">Müşteri ve firmalara giden bağlantılar bu adresle kurulur: ${esc(portalAdres(a.portal_url))}</small></label>
+      </fieldset>
+      <fieldset class="kutu-f"><legend>Havale hesabı</legend>
+        <p class="kucuk">Müşteri teklifi onaylayınca bu hesabı görür. IBAN boşsa ödeme bilgisi gösterilmez.</p>
+        <label class="alan-g">IBAN<input class="g" name="iban" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(h.iban || "")}" placeholder="TR…"></label>
+        <div class="izgara i2">
+          <label class="alan-g">Hesap sahibi<input class="g" name="hesap_ad" maxlength="120" value="${esc(h.hesap_ad || "")}"></label>
+          <label class="alan-g">Banka<input class="g" name="banka" maxlength="80" value="${esc(h.banka || "")}"></label>
+        </div>
+        <label class="alan-g">Peşinat (%)<input class="g" name="pesinat" type="number" min="0" max="100" step="1" value="${Number(h.pesinat) || 0}"><small class="kucuk">0 ise istenmez. Üretimi durdurmaz, müşteriye başta ne kadar yatıracağını söyler.</small></label>
       </fieldset>
       <p class="mesaj" role="alert" data-sp-hata></p>
       <div class="sp-p-modal-alt"><button class="dug" type="button" data-kapat>Vazgeç</button><button class="dug ana" type="submit">${ik("tik")} Kaydet</button></div>
@@ -1633,6 +1642,7 @@
         const y = await post("/api/panel/sp-ayar", {
           eposta_acik: el.eposta_acik.checked ? 1 : 0, adres, ad: el.ad.value.trim(), sifre, sifre_sil: sil ? 1 : 0,
           ostim_eposta: ostim, wa_acik: el.wa_acik.checked ? 1 : 0, portal_url: url,
+          iban: el.iban.value.trim(), hesap_ad: el.hesap_ad.value.trim(), banka: el.banka.value.trim(), pesinat: el.pesinat.value || 0,
         });
         D.portalUrl = y?.portal_url || "";
         if (kap()) modal.close();

@@ -76,9 +76,9 @@
   const ASAMA_SIRA = { onaylandi: 0, teklif_gitti: 1, degerlendiriliyor: 2, cevap_bekleniyor: 3, tamamlandi: 4, kapandi: 5 };
   const MENU = {
     musteri: [["talepler", "Taleplerim", "liste"], ["talep/yeni", "Yeni talep", "arti"], ["mesajlar", "Mesajlar", "sohbet"], ["profil", "Profil", "hesap"]],
-    firma: [["davetler", "Gelen projeler", "gelen"], ["uretimim", "Üretimim", "fabrika"], ["kapasite", "Kapasitem", "gosterge"], ["projelerim", "Projelerim", "proje"], ["odemelerim", "Ödemelerim", "para"], ["talepler", "Taleplerim", "liste"], ["mesajlar", "Mesajlar", "sohbet"], ["profil", "Profil", "hesap"]],
+    firma: [["davetler", "Gelen projeler", "gelen"], ["uretimim", "Üretimim", "fabrika"], ["kapasite", "Kapasitem", "gosterge"], ["projelerim", "Projelerim", "proje"], ["odemelerim", "Ödemelerim", "para"], ["cv", "Çalışan bul", "hesap"], ["talepler", "Taleplerim", "liste"], ["mesajlar", "Mesajlar", "sohbet"], ["profil", "Profil", "hesap"]],
   };
-  const BILDIRIM_IK = { davet: "proje", davet_geri: "geri", teklif: "para", karar: "anlasma", onay: "anlasma", mesaj: "sohbet", durum_reddet: "uyari", durum_iptal: "uyari", durum_tamamla: "tik", sure: "saat",
+  const BILDIRIM_IK = { odeme: "para", davet: "proje", davet_geri: "geri", teklif: "para", karar: "anlasma", onay: "anlasma", mesaj: "sohbet", durum_reddet: "uyari", durum_iptal: "uyari", durum_tamamla: "tik", sure: "saat",
     yetismiyor: "uyari", gecikti: "uyari", uretim: "fabrika", uretim_tarih: "takvim", yola_cikti: "kamyon", teslim_edildi: "tik", yedek: "uyari", yedek_cevap: "takas", yedek_kapandi: "bilgi", devir: "takas", devir_cikti: "takas", sonra_kabul: "takvim", teslim_tarihi: "takvim", kapasite: "gosterge", teslim_sorun: "uyari", teslim_cozum: "tik", sevk_geri: "geri", iade_gonder: "kamyon", iade_al: "tik", kalan: "proje" };
   const SUZGEC = [
     ["bekleyen", "Cevap bekleyen", d => !d.kilitli && (d.durum === "bekliyor" || d.durum === "suresi_doldu")],
@@ -170,7 +170,7 @@
     const f = new FormData();
     Object.entries(veri || {}).forEach(([k, v]) => {
       if (v === null || v === undefined) return;
-      f.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+      f.append(k, v instanceof Blob ? v : typeof v === "object" ? JSON.stringify(v) : String(v));
     });
     return f;
   }
@@ -331,6 +331,7 @@
     { re: /^uretimim(?:\/(\d+))?$/, rol: "firma", ac: m => ekranAc("uretimim", e => (U ? U.uretimimEkrani(e, Number(m[1]) || 0) : modulYok(e))) },
     { re: /^kapasite$/, rol: "firma", ac: () => ekranAc("kapasite", e => (K ? K.kapasiteEkrani(e) : modulYok(e))) },
     { re: /^projelerim$/, rol: "firma", ac: () => ekranAc("projelerim", projelerimEkrani) },
+    { re: /^cv$/, rol: "firma", ac: () => ekranAc("cv", cvEkrani) },
     { re: /^odemelerim$/, rol: "firma", ac: () => ekranAc("odemelerim", odemelerimEkrani) },
     { re: /^mesajlar$/, ac: (m, q) => ekranAc("mesajlar", e => mesajlarEkrani(e, q)) },
     { re: /^profil$/, ac: () => ekranAc("profil", profilEkrani) },
@@ -1098,6 +1099,7 @@
         <div data-b="ust" class="pt-yigin"></div>
         <section class="kart pt-takip" id="t-uretim" aria-labelledby="t-uretim-b" hidden><div data-b="takip"></div></section>
         <div data-b="teklif" class="pt-yigin pt-teklif-yer"></div>
+        <section class="kart" id="t-odeme" data-b="odeme" aria-label="Ödeme" hidden></section>
         <div class="pt-detay-iz">
           <div class="pt-detay-sol pt-yigin">
             <div data-b="govde" class="pt-yigin"></div>
@@ -1173,6 +1175,7 @@
       b("yan").innerHTML = yanHtml();
       dosyaCiz();
       puanCiz();
+      odemeCiz();
       window.SP3B?.tahminKart(b("tahmin"), T.id);
       ["ust", "teklif", "govde", "dosya", "yan"].forEach(n => S.canlandir(b(n)));
       $("#t-uretim", e.kap).hidden = !takip;
@@ -1190,7 +1193,7 @@
       catch (h) { if (ilk && e.canli()) { e.kap.innerHTML = geriHtml("#talepler", "Taleplerim") + yuklemeHata(h); sayfaHazir(e, "Talep"); } return; }
       if (!e.canli()) return;
       const im = imzaAl(t);
-      if (!ilk && !zorla && im === imza) return;
+      if (!ilk && !zorla && im === imza) { T = t; odemeCiz(); return; }
       if (ilk) iskelet();
       uygula(t);
       if (!ilk) return;
@@ -1273,6 +1276,47 @@
       if (yeni === null) return;
       try { await api(`/api/portal/talep/${id}/adres`, { veri: { adres: yeni.trim() } }); S.tost({ baslik: "Teslimat adresi kaydedildi", tur: "basari" }); yukle(false, true); }
       catch (h) { hataTost(h, "Adres kaydedilemedi."); }
+    }
+    // Havale adımı: tutar, hesap ve "ödemeyi yaptım" bildirimi. Dekont isteğe bağlı.
+    let odemeImza = "";
+    async function odemeCiz(yeni) {
+      const el = b("odeme");
+      if (!el || !["uretimde", "tamamlandi"].includes(T.durum)) { if (el) el.hidden = true; return; }
+      let o = yeni;
+      if (!o) { try { o = await api(`/api/portal/talep/${id}/odeme`); } catch { return; } }
+      if (!e.canli() || !o.onayli) return;
+      const im = JSON.stringify(o);
+      if (im === odemeImza) return;
+      odemeImza = im;
+      const p = n => esc(S.para(n, o.para_birimi)), h = o.hesap, bitti = o.kalan <= 0.009;
+      const BD = { bekliyor: ["amber", "OSTİM kontrol ediyor"], onay: ["yesil", "Onaylandı"], ret: ["kirmizi", "Onaylanmadı"] };
+      const onaysiz = o.bildirimler.filter(x => x.durum === "bekliyor").reduce((a, x) => a + x.tutar, 0);
+      const oner = Math.max(0, (o.pesinat_kalan || o.kalan) - onaysiz);
+      const satir = (ad, v, kopya) => v ? `<div><dt>${ad}</dt><dd>${esc(v)}${kopya ? ` <button type="button" class="dug kucuk hayalet" data-kopya="${esc(kopya)}">Kopyala</button>` : ""}</dd></div>` : "";
+      el.hidden = false;
+      el.innerHTML = `<div class="kart-bas"><h2>Ödeme</h2><span class="cip ${bitti ? "yesil" : "amber"}">${bitti ? "Ödendi" : `${p(o.kalan)} kaldı`}</span></div>
+        <p class="pt-metin">Toplam ${p(o.alinacak)}, ödenen ${p(o.alinan)}.${!bitti && o.pesinat_kalan > 0 ? ` Başlangıçta istenen (%${Number(o.pesinat_oran)}): <b>${p(o.pesinat_kalan)}</b>.` : ""}</p>
+        ${bitti ? "" : h ? `<dl class="pt-dl">${satir("Hesap sahibi", h.ad)}${satir("Banka", h.banka)}${satir("IBAN", h.iban.replace(/(.{4})(?=.)/g, "$1 "), h.iban)}${satir("Açıklamaya yazın", o.kod, o.kod)}</dl>` : '<p class="kucuk">Hesap bilgisi için OSTİM’e mesaj yazabilirsiniz.</p>'}
+        ${bitti ? "" : `<form class="pt-odeme-form" novalidate><h3>Ödemeyi yaptım</h3>
+          <label class="alan-g">Yatırdığınız tutar<input class="g" name="tutar" inputmode="decimal" required value="${oner ? esc(sayiYaz(oner)) : ""}"></label>
+          <label class="alan-g">Tarih<input class="g" name="tarih" type="date" max="${bugun()}" value="${bugun()}"></label>
+          <label class="alan-g">Not (isteğe bağlı)<input class="g" name="aciklama" maxlength="300"></label>
+          <label class="alan-g">Dekont (isteğe bağlı; PDF ya da fotoğraf)<input class="g" name="dekont" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"></label>
+          <button class="dug ana" type="submit" data-bekle="Gönderiliyor…">Ödemeyi bildir</button></form>`}
+        ${o.bildirimler.length ? `<h3>Bildirimleriniz</h3><ul class="pt-odeme-liste">${o.bildirimler.map(x => `<li><span>${esc(S.tarih(x.tarih))}</span><b>${p(x.tutar)}</b><span class="cip ${BD[x.durum][0]}">${BD[x.durum][1]}</span>${x.dekont ? `<a href="/api/portal/dekont/${Number(x.id)}" target="_blank" rel="noopener">Dekont</a>` : ""}${x.neden ? `<small>${esc(x.neden)}</small>` : ""}</li>`).join("")}</ul>` : ""}`;
+      $$("[data-kopya]", el).forEach(d => { d.onclick = async () => { try { await navigator.clipboard.writeText(d.dataset.kopya); S.tost({ baslik: "Kopyalandı", tur: "basari" }); } catch { S.tost({ baslik: "Kopyalanamadı", tur: "hata" }); } }; });
+      const f = $("form", el);
+      if (f) f.onsubmit = async ev => {
+        ev.preventDefault();
+        const t = sayiOku(f.tutar.value), d = $('button[type="submit"]', f), dosya = f.dekont.files[0];
+        if (!(t > 0)) { S.tost({ baslik: "Yatırdığınız tutarı yazın", tur: "hata" }); f.tutar.focus(); return; }
+        const veri = { tutar: t, tarih: f.tarih.value, aciklama: f.aciklama.value.trim() };
+        if (dosya) veri.dekont = dosya;
+        dugmeYukle(d, true);
+        try { const r = await api(`/api/portal/talep/${id}/odeme`, { veri }); S.tost({ baslik: "Ödeme bildiriminiz OSTİM’e iletildi", tur: "basari" }); odemeCiz(r); }
+        catch (x) { hataTost(x, "Bildirim gönderilemedi"); }
+        finally { if (d.isConnected) dugmeYukle(d, false); }
+      };
     }
     async function puanCiz() {
       const el = $('[data-b="puan"]', e.kap);
@@ -1401,6 +1445,38 @@
     }
     e.yenile = () => yukle(false);
     yukle(true);
+  }
+
+  // ---------------- çalışan bul (firma) ----------------
+  // Adayın adı ve iletişimi firmaya gösterilmez; görüşme isteği OSTİM'e gider.
+  function cvEkrani(e) {
+    e.kap.innerHTML = baslikHtml("Çalışan bul", "OSTİM’in CV havuzundan size uygun adaylar. Adayın adı ve iletişimi OSTİM’dedir; görüşmek isterseniz OSTİM sizi buluşturur.") +
+      `<section class="kart"><form class="pt-cv-form" novalidate><label class="alan-g">Kimi arıyorsunuz? (isteğe bağlı)<input class="g" name="aranan" maxlength="500" placeholder="Örnek: 3 yıl deneyimli CNC operatörü"><small class="kucuk">Boş bırakırsanız açık ilanlarınıza ve yaptığınız işe bakılır.</small></label>
+        <button class="dug ana" type="submit" data-bekle="Aranıyor…">Bana CV bul</button></form></section><div class="pt-liste-yer" data-b="cv" aria-live="polite"></div>`;
+    sayfaHazir(e, "Çalışan bul");
+    const yer = $('[data-b="cv"]', e.kap), f = $("form", e.kap);
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const d = $("button", f);
+      dugmeYukle(d, true); yer.innerHTML = S.iskelet(3);
+      try {
+        const r = await api("/api/portal/cv-bul", { veri: { aranan: f.aranan.value.trim() } });
+        if (!e.canli()) return;
+        yer.innerHTML = r.adaylar.length ? `<p class="kucuk">${r.ai ? "" : "Sıralama şu an kabaca benzerliğe göre yapıldı."}</p><ul class="pt-kartlar">${r.adaylar.map(a => `<li class="pt-kart"><div class="pt-kart-ust"><span class="pt-kod">Aday ${Number(a.id)}</span>${a.puan != null ? `<span class="cip ${a.puan >= 60 ? "yesil" : "amber"}">Uygunluk ${Number(a.puan)}/100</span>` : ""}</div>
+          <h3>${esc(a.meslek)}</h3><p class="kucuk">${[a.deneyim ? `${esc(S.sayi(a.deneyim))} yıl deneyim` : "", esc(a.egitim)].filter(Boolean).join(" · ")}</p>
+          <p class="kucuk">${a.beceriler.map(esc).join(", ")}</p>${a.neden ? `<p>${esc(a.neden)}</p>` : ""}${a.eksik ? `<p class="kucuk"><b>Eksik:</b> ${esc(a.eksik)}</p>` : ""}
+          <button type="button" class="dug" data-iste="${Number(a.id)}"${a.istendi ? " disabled" : ""}>${a.istendi ? "İsteğiniz OSTİM’de" : "Görüşmek istiyorum"}</button></li>`).join("")}</ul>`
+          : `<div class="pt-bos-buyuk">${S.bos("Uygun aday çıkmadı", "Havuza yeni CV geldikçe tekrar deneyebilirsiniz.", "hesap")}</div>`;
+      } catch (h) { if (e.canli()) yer.innerHTML = ""; hataTost(h, "Aday aranamadı"); }
+      finally { if (d.isConnected) dugmeYukle(d, false); }
+    };
+    yer.onclick = async ev => {
+      const d = ev.target.closest("[data-iste]");
+      if (!d) return;
+      d.disabled = true;
+      try { await api("/api/portal/cv-iste", { veri: { id: d.dataset.iste } }); d.textContent = "İsteğiniz OSTİM’de"; S.tost({ baslik: "İsteğiniz OSTİM’e iletildi", tur: "basari" }); }
+      catch (h) { d.disabled = false; hataTost(h, "İstek gönderilemedi"); }
+    };
   }
 
   // ---------------- davet detayı ----------------
