@@ -4,9 +4,14 @@
 .pt-kabuk .pt-ust{justify-content:flex-start;gap:16px}
 .pt-ust-sag{margin-left:auto}
 #pt-yan-dug{border:1px solid var(--cizgi);flex:none}
-#pt-yan-dug[aria-expanded=true] .pt-ok{transform:rotate(180deg);transform-origin:15px 12px}
-.pt-govde{grid-template-columns:248px minmax(0,1fr)}
-.pt-govde:has(>.pt-yan[hidden]){grid-template-columns:minmax(0,1fr)}
+#pt-yan-dug .pt-ok{transform-origin:15px 12px}
+#pt-yan-dug[aria-expanded=true] .pt-ok{transform:rotate(180deg)}
+@media(min-width:901px){
+  .pt-govde{--yan-boy:248px;grid-template-columns:var(--yan-boy) minmax(0,1fr)}
+  .pt-govde.pt-yan-kapali{grid-template-columns:0px minmax(0,1fr)}
+  .pt-govde>#rol-menu{width:var(--yan-boy);box-sizing:border-box;justify-self:start}
+  .pt-yan-kapali>#rol-menu{transform:translateX(-100%);pointer-events:none}
+}
 #rol-menu,#pt-cekmece{background:#121d30;color:#e0e8f6;border:0}
 #rol-menu{display:flex;flex-direction:column;gap:18px;padding:20px 14px;height:calc(100dvh - 64px);background:linear-gradient(165deg,#1b2c45,#101928 65%)}
 .pt-hesap-ozet{display:flex;gap:11px;padding:4px 4px 19px;align-items:center;border-bottom:1px solid #ffffff21}
@@ -28,9 +33,20 @@
 #pt-cekmece button[data-yan-kapat]{font-size:25px;color:white;width:44px;height:44px;border-radius:12px;background:#ffffff15}
 #pt-cekmece #rol-menu{position:static;overflow:visible;height:auto;min-height:calc(100dvh - 60px);padding-bottom:max(24px,env(safe-area-inset-bottom))}
 html:has(#pt-cekmece[open]){overflow:hidden}
-@media(prefers-reduced-motion:no-preference){
-  #pt-cekmece[open]{animation:pt-yan-giris .22s var(--hiz)}
-  @keyframes pt-yan-giris{from{transform:translateX(-100%)}}
+@media(min-width:901px) and (prefers-reduced-motion:no-preference){
+  .pt-govde{--yan-hareket:260ms cubic-bezier(.22,.8,.25,1);transition:grid-template-columns var(--yan-hareket)}
+  .pt-govde>#rol-menu{transition:transform var(--yan-hareket)}
+  #pt-yan-dug .pt-ok{transition:transform 220ms var(--hiz)}
+}
+@media(max-width:900px) and (prefers-reduced-motion:no-preference){
+  #pt-cekmece[open]{transform:translateX(0);transition:transform 260ms cubic-bezier(.2,.8,.25,1)}
+  #pt-cekmece[open]::backdrop{opacity:1;transition:opacity 220ms ease-out}
+  @starting-style{
+    #pt-cekmece[open]{transform:translateX(-100%)}
+    #pt-cekmece[open]::backdrop{opacity:0}
+  }
+  #pt-cekmece[open].kapanis{transform:translateX(-100%);transition:transform 190ms cubic-bezier(.4,0,.8,.4);pointer-events:none}
+  #pt-cekmece[open].kapanis::backdrop{opacity:0;transition-duration:180ms}
 }
 /* Başlıklar */
 .pt-ekran .pt-sayfa-bas{

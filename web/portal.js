@@ -369,7 +369,12 @@
     const e = { no, kap, odak: ODAK, canli: () => no === EKRAN_NO && !!BEN, kapat: null, yenile: null };
     ODAK = false;
     EKRAN = e;
-    if (cekmece.open) cekmece.close();
+    if (cekmece.open) {
+      cekmeceKapat();
+      if (e.odak) cekmece.addEventListener("close", () => {
+        if (e.canli()) $("h1", kap)?.focus({ preventScroll: true });
+      }, { once: true });
+    }
     menuIsaretle(menu);
     menuleriKapat();
     window.scrollTo(0, 0);
@@ -591,32 +596,52 @@
   const cekmece = $("#pt-cekmece"), yanDug = $("#pt-yan-dug"), yan = $("#rol-menu");
   const yanTercih = () => "ostim-portal-menu-" + BEN?.tur;
   function yanDurum() {
-    const acik = GENIS.matches ? !yan.hidden : cekmece.open;
+    const acik = GENIS.matches ? !yan.inert : cekmece.open;
     const ad = acik ? "Menüyü kapat" : "Menüyü aç";
     yanDug.setAttribute("aria-expanded", String(acik));
     yanDug.setAttribute("aria-label", ad);
     yanDug.title = ad;
     yanDug.setAttribute("aria-controls", GENIS.matches ? "rol-menu" : "pt-cekmece");
   }
+  function yanGizle(kapali) {
+    yan.inert = kapali;
+    $(".pt-govde").classList.toggle("pt-yan-kapali", kapali);
+  }
   function yanYerlestir() {
     if (cekmece.open) cekmece.close();
     if (GENIS.matches) $(".pt-govde").prepend(yan);
     else cekmece.append(yan);
-    yan.hidden = GENIS.matches && yerel.al(yanTercih()) === "kapali";
+    yanGizle(GENIS.matches && yerel.al(yanTercih()) === "kapali");
     yanDurum();
   }
   yanDug.onclick = () => {
     menuleriKapat();
     if (GENIS.matches) {
-      yan.hidden = !yan.hidden;
-      yerel.yaz(yanTercih(), yan.hidden ? "kapali" : "acik");
-    } else if (!cekmece.open) cekmece.showModal();
+      yanGizle(!yan.inert);
+      yerel.yaz(yanTercih(), yan.inert ? "kapali" : "acik");
+    } else if (!cekmece.open) {
+      cekmece.classList.remove("kapanis");
+      cekmece.showModal();
+    }
     yanDurum();
   };
+  async function cekmeceKapat() {
+    if (!cekmece.open || cekmece.classList.contains("kapanis")) return;
+    cekmece.classList.add("kapanis");
+    const gecis = cekmece.getAnimations().find(a => a.transitionProperty === "transform");
+    if (gecis) {
+      try { await gecis.finished; } catch { /* Ekran boyutu değişmiş olabilir. */ }
+    }
+    if (cekmece.open && cekmece.classList.contains("kapanis")) cekmece.close();
+  }
+  cekmece.addEventListener("cancel", ev => {
+    ev.preventDefault();
+    cekmeceKapat();
+  });
   GENIS.addEventListener("change", yanYerlestir);
   cekmece.addEventListener("close", yanDurum);
   cekmece.onclick = ev => {
-    if (ev.target.closest("a, [data-yan-kapat], [data-cikis]") || (ev.target === cekmece && ev.clientX >= cekmece.getBoundingClientRect().right)) cekmece.close();
+    if (ev.target.closest("a, [data-yan-kapat], [data-cikis]") || (ev.target === cekmece && ev.clientX >= cekmece.getBoundingClientRect().right)) cekmeceKapat();
   };
   function menuCiz() {
     const firma = BEN.tur === "firma", l = MENU[BEN.tur] || MENU.musteri;
