@@ -1063,8 +1063,7 @@ GORUNUM.ag = async (sec,p) => {
 };
 // ---------------- kırılgan halkalar ----------------
 GORUNUM.kirilgan = async sec => {
-  const bas = `<div class="bas"><div><h1>Kırılgan halkalar</h1><p>Az sayıda firmaya bağlı faaliyetleri, ortak üyelikleri ve ilan eşleşmelerini inceleyin.</p></div>
-    <a class="dug" href="#ag">${ik("ag")} Gizli küme ağı</a></div>`;
+  const bas = `<div class="bas"><div><h1>Kırılgan halkalar</h1><p>Az sayıda firmaya bağlı faaliyetleri, ortak üyelikleri ve ilan eşleşmelerini inceleyin.</p></div></div>`;
   sec.innerHTML = bas + isk(6);
   const a = await api("/api/panel/kume-analiz");
   sec.innerHTML=bas+'<div class="aa aa-analiz"></div>';
