@@ -611,158 +611,123 @@ async function kumeAc(kod) {
 }
 
 // ---------------- gizli küme ağı ----------------
-GORUNUM.ag = async sec => {
-  sec.innerHTML = `<div class="bas"><div><h1>Gizli küme ağı</h1><p>Kümeleri birbirine bağlayan firmalar ve ortak yetenekler. Birden çok kümede olan firma iki kümeyi bağlar; aynı yeteneği birden çok kümede bulunan işler de bağ kurar. Düğümü sürükleyebilir, firmaya basıp kartını açabilirsin.</p></div>
-    <div class="bas-dug"><label class="anahtar"><input type="checkbox" id="ag-tema" checked> Yetenek temaları</label></div></div>
-    <div class="ag-kap" id="ag-kap"><div class="ag-ip" id="ag-ip"></div></div>
-    <div class="ag-acik">${[["kume", "var(--murekkep)", "50%", "Küme", "OSTİM kümesi. İçindeki sayı üye firma sayısı. Basınca küme sayfası açılır."],
-      ["kopru", "var(--sis-2)", "50%", "Köprü firma", "Birden çok kümeye üye firma. Çizgileri üye olduğu kümelere gider; iki kümeyi birbirine bağlar."],
-      ["riskli", "var(--kirmizi)", "50%", "İlanı çıkan", "Konkordato ya da iflas ilanı çıkmış köprü firma. Etrafında kırmızı halka atar; düşerse birden çok küme etkilenir."],
-      ["tema", "var(--amber-c)", "2px", "Ortak yetenek", "Aynı iş (ör. talaşlı imalat) birden çok kümede yapılıyor. Kesikli çizgi kalınlaşınca o kümede bu işi yapan çoğalır."]]
-      .map(([k, r, br, a, t]) => `<div class="ag-tur"><i style="background:${r};border-radius:${br}"></i><div><b>${a}</b><p>${t}</p></div></div>`).join("")}</div>`;
-  const d = await api("/api/panel/ag");
-  return agKur($("#ag-kap", sec), d, $("#ag-tema", sec));
-};
+const agKume = (k, adet, odak = false) => `<a class="aa-kume${odak ? " aa-odak" : ""}" href="#kumeler?k=${encodeURIComponent(k)}">
+  ${kumeLogo(k)}<span>${esc(kumeAd(k))}${adet == null ? "" : `<small>${fmt.sayi(adet)} kayıt</small>`}</span></a>`;
 
-function agKur(kap, veri, temaKutu) {
-  const cv = document.createElement("canvas");
-  kap.prepend(cv);
-  const ctx = cv.getContext("2d"), ip = $("#ag-ip", kap);
-  let W = 0, H = 0, raf = 0, alfa = 1, uzerinde = null, surukle = null, hareket = false, temaGoster = true, renk = {};
-  const N = veri.dugumler.map(n => ({ ...n, x: 0, y: 0, vx: 0, vy: 0 }));
-  const M = new Map(N.map(n => [n.id, n]));
-  const L = veri.baglar.map(b => ({ a: M.get(b.a), b: M.get(b.b), w: b.w })).filter(l => l.a && l.b);
-  N.forEach(n => n.r = n.tur === "kume" ? 15 + Math.sqrt(n.n) * 1.35 : n.tur === "tema" ? 7 + Math.min(7, Math.sqrt(n.n) / 2) : 4.5 + n.n * 1.2);
-  const renkOku = () => { const s = getComputedStyle(document.documentElement); ["--murekkep", "--kirmizi", "--sis-2", "--cizgi", "--amber-c", "--plaka", "--sis"].forEach(k => renk[k] = s.getPropertyValue(k).trim()); };
-  renkOku();
-  const boyut = () => {
-    const r = kap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    const ilk = !W;
-    W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (ilk) {
-      const kumeler = N.filter(n => n.tur === "kume"), R = Math.min(W, H) * .3;
-      kumeler.forEach((n, i) => { const a = i / kumeler.length * Math.PI * 2 - Math.PI / 2; n.x = W / 2 + Math.cos(a) * R; n.y = H / 2 + Math.sin(a) * R; });
-      N.filter(n => n.tur !== "kume").forEach(n => { n.x = W / 2 + (Math.random() - .5) * W * .4; n.y = H / 2 + (Math.random() - .5) * H * .4; });
-    }
-    alfa = Math.max(alfa, .3);
-  };
-  const gorunur = n => temaGoster || n.tur !== "tema";
-  const adim = () => {
-    const V = N.filter(gorunur);
-    for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
-      const a = V[i], b = V[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || .01;
-      const yuk = (a.tur === "kume" ? 2400 : a.tur === "tema" ? 700 : 380) + (b.tur === "kume" ? 2400 : b.tur === "tema" ? 700 : 380);
-      const f = yuk / d2, d = Math.sqrt(d2);
-      const fx = dx / d * f, fy = dy / d * f;
-      a.vx -= fx; a.vy -= fy; b.vx += fx; b.vy += fy;
-      const min = a.r + b.r + 6;
-      if (d < min) { const it = (min - d) / d * .5; a.x -= dx * it; a.y -= dy * it; b.x += dx * it; b.y += dy * it; }
-    }
-    L.forEach(l => {
-      if (!gorunur(l.a) || !gorunur(l.b)) return;
-      const hedef = l.a.tur === "tema" || l.b.tur === "tema" ? 150 : 105;
-      const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - hedef) * .035;
-      const fx = dx / d * f, fy = dy / d * f;
-      l.a.vx += fx; l.a.vy += fy; l.b.vx -= fx; l.b.vy -= fy;
-    });
-    V.forEach(n => {
-      n.vx += (W / 2 - n.x) * .006; n.vy += (H / 2 - n.y) * .006;
-      if (n === surukle) { n.vx = n.vy = 0; return; }
-      n.vx *= .55; n.vy *= .55;
-      n.x += n.vx * alfa; n.y += n.vy * alfa;
-      n.x = Math.max(n.r + 4, Math.min(W - n.r - 4, n.x)); n.y = Math.max(n.r + 4, Math.min(H - n.r - 30, n.y));
-    });
-    alfa = Math.max(0, alfa * .986);
-  };
-  const komsu = n => n ? new Set(L.filter(l => l.a === n || l.b === n).flatMap(l => [l.a.id, l.b.id])) : null;
-  const ciz = t => {
-    ctx.clearRect(0, 0, W, H);
-    const ks = komsu(uzerinde);
-    L.forEach(l => {
-      if (!gorunur(l.a) || !gorunur(l.b)) return;
-      const vurgu = uzerinde && (l.a === uzerinde || l.b === uzerinde);
-      ctx.strokeStyle = vurgu ? renk["--kirmizi"] : renk["--cizgi"];
-      ctx.globalAlpha = uzerinde && !vurgu ? .25 : 1;
-      ctx.lineWidth = vurgu ? 2 : (l.a.tur === "tema" || l.b.tur === "tema") ? Math.min(4, 1 + Math.log2(1 + l.w) * .5) : 1.2;
-      if (l.a.tur === "tema" || l.b.tur === "tema") ctx.setLineDash([4, 4]); else ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
-    });
-    ctx.setLineDash([]);
-    N.filter(gorunur).forEach(n => {
-      ctx.globalAlpha = ks && !ks.has(n.id) ? .3 : 1;
-      if (n.tur === "kume") {
-        ctx.fillStyle = renk["--murekkep"]; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7); ctx.fill();
-        ctx.fillStyle = renk["--plaka"]; ctx.font = "700 12px 'Mona Sans', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(String(n.n), n.x, n.y);
-        ctx.fillStyle = renk["--murekkep"]; ctx.font = "650 13px 'Mona Sans', sans-serif"; ctx.fillText(n.ad, n.x, n.y + n.r + 13);
-      } else if (n.tur === "tema") {
-        ctx.fillStyle = renk["--amber-c"]; ctx.save(); ctx.translate(n.x, n.y); ctx.rotate(Math.PI / 4); ctx.fillRect(-n.r * .75, -n.r * .75, n.r * 1.5, n.r * 1.5); ctx.restore();
-        ctx.fillStyle = renk["--sis"]; ctx.font = "550 11.5px 'Mona Sans', sans-serif"; ctx.textAlign = "center"; ctx.fillText(n.ad, n.x, n.y + n.r + 11);
-      } else {
-        if (n.risk) {
-          const p = (t / 1000) % 1.6 / 1.6;
-          ctx.strokeStyle = renk["--kirmizi"]; ctx.globalAlpha = (ks && !ks.has(n.id) ? .3 : 1) * (1 - p); ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3 + p * 12, 0, 7); ctx.stroke(); ctx.globalAlpha = ks && !ks.has(n.id) ? .3 : 1;
-        }
-        ctx.fillStyle = n.risk ? renk["--kirmizi"] : renk["--sis-2"];
-        ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7); ctx.fill();
-        if (n === uzerinde || n.risk) { ctx.fillStyle = renk["--murekkep"]; ctx.font = "600 11.5px 'Mona Sans', sans-serif"; ctx.textAlign = "center"; ctx.fillText(n.ad.length > 28 ? n.ad.slice(0, 27) + "…" : n.ad, n.x, n.y - n.r - 7); }
-      }
-    });
-    ctx.globalAlpha = 1;
-  };
-  const dongu = t => { if (alfa > .004 || surukle) adim(); ciz(t); raf = requestAnimationFrame(dongu); };
-  const bul = (x, y) => { let en = null, ed = 1e9; N.filter(gorunur).forEach(n => { const d = Math.hypot(n.x - x, n.y - y); if (d < n.r + 5 && d < ed) { en = n; ed = d; } }); return en; };
-  const konum = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  cv.addEventListener("pointermove", e => {
-    const [x, y] = konum(e);
-    if (surukle) { surukle.x = x; surukle.y = y; hareket = true; alfa = Math.max(alfa, .25); return; }
-    uzerinde = bul(x, y);
-    cv.classList.toggle("isaret", !!uzerinde);
-    if (uzerinde) {
-      const n = uzerinde;
-      ip.innerHTML = n.tur === "kume" ? `<b>${esc(n.uzun)}</b><br>${n.n} üye` : n.tur === "tema" ? `<b>${esc(n.ad)}</b><br>Birden çok kümede bu yeteneğe sahip ${n.n} üyelik` : `<b>${esc(n.ad)}</b><br>${n.n} kümede${n.risk ? ", ilanı var" : ""}. Kartı açmak için bas.`;
-      ip.style.left = Math.min(W - 290, x + 14) + "px"; ip.style.top = (y + 14) + "px"; ip.style.opacity = 1;
-    } else ip.style.opacity = 0;
-  });
-  cv.addEventListener("pointerleave", () => { uzerinde = null; ip.style.opacity = 0; });
-  cv.addEventListener("pointerdown", e => { const [x, y] = konum(e); surukle = bul(x, y); hareket = false; if (surukle) cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener("pointerup", () => {
-    const n = surukle; surukle = null;
-    if (n && !hareket) {
-      if (n.tur === "firma") firmaAc({ anahtar: n.anahtar });
-      else if (n.tur === "kume") location.hash = "#kumeler?k=" + n.id.slice(2);
-      else if (n.tur === "tema") location.hash = "#firmalar?q=" + encodeURIComponent(n.ad.split(" ")[0]);
-    }
-  });
-  temaKutu.onchange = () => { temaGoster = temaKutu.checked; alfa = .6; };
-  const ro = new ResizeObserver(boyut); ro.observe(kap);
-  const mo = new MutationObserver(renkOku); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
-  boyut();
-  if (AZ_HAREKET) { for (let i = 0; i < 400; i++) adim(); alfa = 0; }
-  raf = requestAnimationFrame(dongu);
-  return () => { cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); };
+function agFirma(f) {
+  const hedef = f.anahtar ? `data-firma="${esc(f.anahtar)}"` : `data-firma-url="${esc(f.url)}"`;
+  return `<button class="aa-firma" ${hedef}>${logoK(f)}<span>${esc(f.ad)}
+    ${f.risk ? '<small class="aa-risk">İlan adıyla eşleşti</small>' : ""}</span>${ik("ok")}</button>`;
 }
+
+// Aynı arama ve küme seçimi, farklı veri gruplarında da geçerli kalır.
+function agListe(kap, gruplar, kodlar, ag) {
+  let aktif = Math.max(0, gruplar.findIndex(g => g.veri.length));
+  kap.innerHTML = `<div class="aa-tabs">${gruplar.map((g,i) => `<button data-grup="${i}">
+    ${ik(g.ikon)}<span>${g.ad}</span><b>${fmt.sayi(g.veri.length)}</b></button>`).join("")}</div>
+    <div class="aa-arac"><label class="ara-kutu">${ik("ara")}<input type="search" class="g" aria-label="Sonuçlarda ara"></label>
+    <select class="g" id="${ag ? "ag-hedef" : "kr-kume"}" aria-label="${ag ? "Bağlantılı küme" : "Küme"}" data-filtre="kume">
+      <option value="">${ag ? "Tüm bağlantılar" : "Tüm kümeler"}</option>
+      ${kodlar.map(k=>`<option value="${esc(k)}">${esc(kumeAd(k))}</option>`).join("")}</select>
+    <button class="dug" data-sifirla>Temizle</button></div>
+    <div class="aa-bilgi"><span></span><strong aria-live="polite"></strong></div>
+    <div class="aa-liste"></div><div class="aa-sayfa"></div>`;
+  const ara = $("input", kap), secim = $("select", kap);
+  rehberSecim(secim);
+  function ciz() {
+    const g = gruplar[aktif], q = kucuk(ara.value.trim());
+    $$("[data-grup]",kap).forEach((b,i)=>b.setAttribute("aria-pressed",String(i===aktif)));
+    ara.placeholder = g.ara;
+    $(".aa-bilgi span",kap).textContent = g.bilgi;
+    const liste = g.veri.filter(x=>{
+      const ks = x.kumeler || [x.kume];
+      return (!secim.value || ks.includes(secim.value)) &&
+        (!q || kucuk([x.ad,x.alan,x.kume_firma,x.baslik,...(x.firmalar||[]).map(f=>f.ad),
+          ...ks.flatMap(k=>[kumeAd(k),KUME_KOD[k]])].join(" ")).includes(q));
+    });
+    $(".aa-bilgi strong",kap).textContent = fmt.sayi(liste.length) + " sonuç";
+    yerelSayfa($(".aa-sayfa",kap),liste,8, satirlar=>{
+      $(".aa-liste",kap).innerHTML = satirlar.map(g.satir).join("") ||
+        bosDurum("Eşleşen kayıt yok.", ara.value || secim.value ? "Filtreleri temizleyerek diğer kayıtları görebilirsiniz." : "");
+    });
+  }
+  $$("[data-grup]",kap).forEach((b,i)=>b.onclick=()=>{aktif=i; ciz();});
+  $("[data-sifirla]",kap).onclick=()=>{ara.value="";secim.value="";rehberSecim(secim);ciz();};
+  ara.oninput=secim.onchange=ciz;
+  ciz();
+}
+
+GORUNUM.ag = async (sec,p) => {
+  const bas = `<div class="bas"><div><h1>Gizli küme ağı</h1><p>Bir küme seçerek ortak firmaları, yetenekleri ve diğer kümelerle bağlantılarını inceleyin.</p></div>
+    <a href="#kirilgan" class="dug">Kırılgan halkalar ${ik("ok")}</a></div>`;
+  sec.innerHTML = bas + isk(6);
+  const {dugumler,baglar} = await api("/api/panel/ag");
+  const dugum = new Map(dugumler.map(d=>[d.id,{...d,kumeler:[],agirlik:{}}]));
+  for(const {a,b,w} of baglar) {
+    const d = dugum.get(a), k = b.slice(2);
+    d.kumeler.push(k);
+    d.agirlik[k] = w;
+  }
+  const tum = [...dugum.values()];
+  const ks = tum.filter(d=>d.tur==="kume").sort((a,b)=>b.n-a.n);
+  if(!ks.length) {sec.innerHTML=bas+bosDurum("Küme kaydı yok.");return;}
+  const kodlar = ks.map(d=>d.id.slice(2));
+  sec.innerHTML = bas + `<div class="aa"><div class="aa-sec">${ks.map((d,i)=>`<button data-odak="${esc(kodlar[i])}">
+    ${kumeLogo(kodlar[i])}<span>${esc(kumeAd(kodlar[i]))}</span><small>${fmt.sayi(d.n)} üye</small></button>`).join("")}</div>
+    <div class="aa-ag"><div class="aa-merkez"></div><div class="aa-panel"></div></div></div>`;
+  function odak(k) {
+    const merkez = dugum.get("k:"+k), bagli = tum.filter(d=>d.kumeler.includes(k));
+    const kopru = bagli.filter(d=>d.tur==="firma" && d.n>1).sort((a,b)=>b.n-a.n||a.ad.localeCompare(b.ad,"tr"));
+    const tema = bagli.filter(d=>d.tur==="tema").sort((a,b)=>b.agirlik[k]-a.agirlik[k]);
+    const radar = bagli.filter(d=>d.risk);
+    const diger = kodlar.filter(t=>t!==k);
+    $$("[data-odak]",sec).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.odak===k)));
+    $(".aa-merkez",sec).innerHTML=`<div class="aa-gobek">${kumeLogo(k)}<h2>${esc(merkez.uzun)}</h2>
+      <p>${fmt.sayi(merkez.n)} üye firma</p><a href="#kumeler?k=${encodeURIComponent(k)}">Kümeyi incele ${ik("ok")}</a></div>
+      <div class="aa-dallar"><h3>Ortak firma sayısı</h3>${diger.map(t=>({t,n:kopru.filter(f=>f.kumeler.includes(t)).length}))
+        .sort((a,b)=>b.n-a.n).map(({t,n})=>`<div>${agKume(t)}<b>${n}</b></div>`).join("")}</div>`;
+    const satir = d=>{
+      const yetenek = d.tur==="tema";
+      const digerleri = d.kumeler.filter(t=>t!==k);
+      return `<article class="aa-bag"><div>${yetenek ? `<a class="aa-tema" href="#firmalar?q=${encodeURIComponent(d.ad.split(" ")[0])}">${esc(d.ad)}<small>${d.n} kümede ortak yetenek</small></a>` : agFirma(d)}</div>
+        <div><small>${yetenek ? "Kümelere göre faaliyet kayıtları" : "Bulunduğu kümeler · " + d.n}</small>
+          <div class="aa-logolar">${[k,...digerleri].map(t=>agKume(t,yetenek ? d.agirlik[t] : null,t===k)).join("")}</div></div></article>`;
+    };
+    agListe($(".aa-panel",sec),[
+      {ad:"Köprü firmalar",ikon:"kopru",veri:kopru,ara:"Firma veya küme ara",bilgi:kumeAd(k)+" kümesine ve en az bir başka kümeye üye firmalar.",satir},
+      {ad:"Yetenekler",ikon:"ag",veri:tema,ara:"Yetenek veya küme ara",bilgi:"Sayılar eşleşen faaliyet kayıtlarını gösterir. Bir firma birden fazla kayıt oluşturabilir.",satir},
+      {ad:"Radar",ikon:"radar",veri:radar,ara:"Firma veya küme ara",bilgi:"İlanla yalnızca ad üzerinden eşleşen üyeler. Firma kartından ilanı kontrol edin.",satir}
+    ],diger,true);
+  }
+  $$("[data-odak]",sec).forEach(b=>b.onclick=()=>{const k=b.dataset.odak;hashYaz("ag",{k});odak(k);});
+  odak(kodlar.includes(p.k)?p.k:kodlar[0]);
+};
 
 // ---------------- kırılgan halkalar ----------------
 GORUNUM.kirilgan = async sec => {
-  const bas = `<div class="bas"><div><h1>Kırılgan halkalar</h1><p>Az firmanın yaptığı işler ve birden çok kümeye üye firmalar. Bunlardan biri düşerse yerine firma bulmak zorlaşır ya da birden çok küme aynı anda etkilenir.</p></div></div>`;
-  sec.innerHTML = bas + `<div class="izgara i3">${'<div class="kart">' + isk(8) + "</div>"}</div>`;
+  const bas = `<div class="bas"><div><h1>Kırılgan halkalar</h1><p>Az sayıda firmaya bağlı faaliyetleri, ortak üyelikleri ve ilan eşleşmelerini inceleyin.</p></div>
+    <a class="dug" href="#ag">${ik("ag")} Gizli küme ağı</a></div>`;
+  sec.innerHTML = bas + isk(6);
   const a = await api("/api/panel/kume-analiz");
-  const kad = k => esc(kumeAd(k));
-  sec.innerHTML = bas + `
-  <div class="izgara i3" style="align-items:start">
-    <div class="kart gir" style="--i:0"><h2>Tek elde kalan işler</h2><p class="kart-alt">Her kümenin sitesinde bir faaliyet alanı listesi var; firmalar yaptıkları işleri orada işaretliyor. Burada en fazla 3 firmanın işaretlediği işler duruyor. Bu firmalar düşerse o işi kümede yapan kalmaz.</p>
-      <ul class="liste">${a.kirilgan.map((x, i) => `<li class="gir" style="--i:${i};align-items:flex-start"><b style="font-size:24px;font-stretch:80%;color:var(--kirmizi);width:24px;line-height:1.2">${x.n}</b><div class="govde"><div class="ad" style="white-space:normal">${esc(x.alan)}</div>
-        <div class="kucuk">${kad(x.kume)} kümesinin sitesinden. ${x.n === 1 ? "Yapan tek firma:" : "Yapan firmalar:"}</div>
-        <div class="cipler" style="margin-top:6px">${(x.firmalar || []).map(f => `<button class="cip koyu" ${f.anahtar ? `data-firma="${esc(f.anahtar)}"` : `data-firma-url="${esc(f.url)}"`}>${esc(f.ad)}</button>`).join("")}</div></div>
-        <a class="bagla" href="#kumeler?k=${encodeURIComponent(x.kume)}&amp;alan=${encodeURIComponent(x.alan)}">Kümede gör</a></li>`).join("") || `<li>${bosDurum("Kırılgan alan yok.")}</li>`}</ul></div>
-    <div class="kart gir" style="--i:1"><h2>Köprü firmalar</h2><p class="kart-alt">${a.coklu.length} firma birden çok kümeye üye. Neden önemli: biri düşerse birden çok küme aynı anda etkilenir. Kümeler arası ortak proje ya da iş aranırken ilk bakılacak firmalar da bunlar; iki kümenin işini birden biliyorlar.</p>
-      <ul class="liste" id="kr-kopru"></ul><div id="kr-sayfa"></div></div>
-    <div class="kart gir" style="--i:2"><h2>Radara düşen küme üyeleri</h2><p class="kart-alt">Konkordato ya da iflas ilanındaki şirket adı bir küme üyesinin adıyla eşleşenler. Ad eşleşmesi olduğu için yanılabilir; ilanı açıp kontrol et.</p>
-      <ul class="liste">${a.radar.map((r, i) => `<li class="tik gir" style="--i:${i}" ${r.anahtar ? `data-firma="${esc(r.anahtar)}" data-sekme="zincir"` : `data-ilan="${esc(r.url)}" data-baslik="${esc(r.baslik)}"`}>${ik("uyari")}<div class="govde"><div class="ad">${esc(r.kume_firma)}</div><div class="kucuk">${esc(fmt.gun(r.tarih))}, ${esc(r.tur || "")}${r.il ? ", " + esc(r.il) : ""}</div></div><div class="cipler">${r.kumeler.map(k => `<span class="cip kirmizi">${kad(k)}</span>`).join("")}</div></li>`).join("") || `<li>${bosDurum("Şu an eşleşme yok.", "İyi haber.")}</li>`}</ul></div>
-  </div>`;
-  yerelSayfa($("#kr-sayfa", sec), a.coklu, 10, l => { $("#kr-kopru", sec).innerHTML = l.map((f, i) => `<li class="tik gir" style="--i:${i};align-items:flex-start" ${f.anahtar ? `data-firma="${esc(f.anahtar)}"` : ""}>${ik("kopru")}<div class="govde"><div class="ad" style="white-space:normal">${esc(f.ad)}</div><div class="cipler" style="margin-top:4px">${f.kumeler.map(k => `<span class="cip koyu">${kad(k)}</span>`).join("")}</div></div></li>`).join("") || `<li>${bosDurum("Yok.")}</li>`; });
+  sec.innerHTML=bas+'<div class="aa aa-analiz"></div>';
+  const uyelik = f=>`<div><small>Bulunduğu kümeler · ${f.kumeler.length}</small>
+    <div class="aa-logolar">${f.kumeler.map(k=>agKume(k)).join("")}</div></div>`;
+  agListe($(".aa",sec),[
+    {ad:"Az firmalı faaliyetler",ikon:"uyari",veri:a.kirilgan,ara:"Faaliyet, firma veya küme ara",
+      bilgi:"Küme rehberinde en fazla üç firmanın bildirdiği faaliyetler. En az firması olanlar önce gösterilir.",
+      satir:x=>`<article class="aa-alan"><div><span class="aa-adet" data-n="${x.n}">${x.n===1?"Tek firma":x.n+" firma"}</span>
+        <h3>${esc(x.alan)}</h3><a class="bagla" href="#kumeler?k=${encodeURIComponent(x.kume)}&amp;alan=${encodeURIComponent(x.alan)}">Faaliyeti aç ${ik("ok")}</a></div>
+        <div><small>İlgili küme</small>${agKume(x.kume)}</div>
+        <div><small>Faaliyeti bildiren firmalar</small>${x.firmalar.map(agFirma).join("")}</div></article>`},
+    {ad:"Köprü firmalar",ikon:"kopru",veri:a.coklu,ara:"Firma veya küme ara",
+      bilgi:"Birden fazla kümeye üye firmalar. Firma adına tıklayarak profilini açabilirsiniz.",
+      satir:f=>`<article class="aa-ortak"><div>${agFirma(f)}</div>${uyelik(f)}</article>`},
+    {ad:"Radar eşleşmeleri",ikon:"radar",veri:a.radar,ara:"Firma, ilan veya küme ara",
+      bilgi:"Konkordato veya iflas ilanıyla ad benzerliği bulunan üyeler. Eşleşmeyi doğrulamak için ilanı inceleyin.",
+      satir:r=>`<article class="aa-ortak"><div>${agFirma({...r,ad:r.kume_firma})}
+        <small>${esc([fmt.gun(r.tarih), r.tur, r.il].filter(Boolean).join(" · "))}</small>
+        <button class="bagla" data-ilan="${esc(r.url)}" data-baslik="${esc(r.baslik)}">İlanı incele ${ik("ok")}</button></div>${uyelik(r)}</article>`}
+  ],Object.keys(a.kume_ad).sort((a,b)=>kumeAd(a).localeCompare(kumeAd(b),"tr")),false);
 };
 
 // ---------------- haberler ----------------

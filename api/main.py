@@ -1191,6 +1191,7 @@ def panel_kume_bilgi(kod: str):
 
 @app.get("/api/panel/kume-analiz", dependencies=[Depends(panel_auth)])
 def panel_kume_analiz():
+    firmalar = _index()
     with _kume_db() as c:
         kume_ad = {r["kod"]: r["ad"] for r in c.execute("select kod, ad from kumeler")}
         gruplar = {}
@@ -1215,6 +1216,11 @@ def panel_kume_analiz():
             g = gruplar.get(ka)
             if g:
                 radar.append({**dict(r), "anahtar": ka, "kume_firma": g[0]["ad"], "kumeler": sorted({x["kume"] for x in g})})
+        for f in coklu + radar:
+            f["logo"] = firmalar.get(f["anahtar"], {}).get("logo", "")
+        for alan in kirilgan:
+            for f in alan["firmalar"]:
+                f["logo"] = firmalar.get(f["anahtar"], {}).get("logo", "")
         return {"kume_ad": kume_ad, "coklu": coklu, "kirilgan": kirilgan, "radar": radar}
 
 
@@ -2449,7 +2455,7 @@ def panel_ag():
     for f in F.values():
         if len(f["kumeler"]) >= 2 or (f["risk"] and f["kumeler"]):
             dug.append({"id": "f:" + f["anahtar"], "tur": "firma", "ad": f["ad"], "anahtar": f["anahtar"],
-                        "n": len(f["kumeler"]), "risk": bool(f["risk"])})
+                        "logo": f["logo"], "n": len(f["kumeler"]), "risk": bool(f["risk"])})
             bag += [{"a": "f:" + f["anahtar"], "b": "k:" + k, "w": 1} for k in f["kumeler"]]
     for ad, km in tema.items():
         if len(km) >= 2:
