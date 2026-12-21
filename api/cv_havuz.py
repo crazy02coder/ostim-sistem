@@ -28,7 +28,8 @@ M = None
 router = APIRouter()
 _O = [Depends(Y.origin_denetle)]
 ESIK = 60                 # at or above this a match lights the CV up
-ILAN_N, FIRMA_N, CV_N = 6, 6, 8
+ILAN_N, FIRMA_N, CV_N = 6, 30, 8
+FIRMA_PARCA = 30          # firms per model call; one call keeps the scores comparable
 TAHMIN = 0.75             # no open ad: the score is a guess from the firm's line of work, so it counts for less
 DOSYA_N = 20              # files in one upload
 _KILIT = threading.Lock()
@@ -60,7 +61,15 @@ def _db():
       eksik text not null default '', zaman real not null, primary key(cv_id, tur, hedef));
     create table if not exists istek(id integer primary key autoincrement, cv_id integer not null references cv(id) on delete cascade,
       firma_anahtar text not null, firma_ad text not null, durum text not null default 'yeni', zaman real not null, unique(cv_id, firma_anahtar));
+    create table if not exists oneri(id integer primary key autoincrement, cv_id integer not null references cv(id) on delete cascade, tur text not null,
+      hedef text not null, baslik text not null default '', firma text not null default '', anahtar text, kim text not null, zaman real not null,
+      unique(cv_id, tur, hedef));
     """)
+    if "alan" not in {x[1] for x in c.execute("pragma table_info(cv)")}:
+        try:
+            c.execute("alter table cv add column alan text not null default ''")
+        except sqlite3.OperationalError:
+            pass                    # another request added it first
     return c
 
 
@@ -138,8 +147,9 @@ SEMA_OZET = {"type": "object", "properties": {"meslek": {"type": "string"}, "oze
              "deneyim_yil": {"type": "number"}, "egitim": {"type": "string"}}, "required": ["meslek", "ozet", "beceriler", "deneyim_yil", "egitim"]}
 _PUAN = {"type": "object", "properties": {"no": {"type": "integer"}, "puan": {"type": "integer"}, "neden": {"type": "string"}, "eksik": {"type": "string"}},
          "required": ["no", "puan", "neden", "eksik"]}
-SEMA_ESLES = {"type": "object", "properties": {"ilanlar": {"type": "array", "items": _PUAN}, "firmalar": {"type": "array", "items": _PUAN}, "oneriler": _L},
-              "required": ["ilanlar", "firmalar", "oneriler"]}
+SEMA_ESLES = {"type": "object", "properties": {"ilanlar": {"type": "array", "items": _PUAN}, "oneriler": _L}, "required": ["ilanlar", "oneriler"]}
+SEMA_FPUAN = {"type": "object", "properties": {"firmalar": {"type": "array", "items": _PUAN}}, "required": ["firmalar"]}
+SEMA_ALAN = {"type": "object", "properties": {"alanlar": {"type": "array", "items": {"type": "integer"}}}, "required": ["alanlar"]}
 SEMA_FIRMA = {"type": "object", "properties": {"adaylar": {"type": "array", "items": _PUAN}}, "required": ["adaylar"]}
 
 
@@ -183,10 +193,10 @@ def _ilanlar():
     return _IV["ilan"], _IV["v"]
 
 
-def _firma_isi(f: dict) -> str:
+def _firma_isi(f: dict, uz: int = 400) -> str:
     """The firm's line of work for the model: directory and cluster records first; words found on its web site are only hints."""
     asil = ", ".join(dict.fromkeys(f["alanlar"][:5] + f["sektorler"][:4]))
-    return (f"Asıl işi: {asil or 'kayıtlı değil, tanıtımından anla'}. Tanıtımı: {(f['aciklama'] or 'yok')[:400]}"
+    return (f"Asıl işi: {asil or 'kayıtlı değil, tanıtımından anla'}. Tanıtımı: {(f['aciklama'] or 'yok')[:uz]}"
             + (f" Sitesinde geçen konular (kesin değil): {', '.join(f['yetenekler'][:6])}." if f["yetenekler"] else ""))
 
 
@@ -208,6 +218,61 @@ def _ozetle(r) -> dict | None:
 def _cv_ozet_metni(r) -> str:
     return (f"Meslek: {r['meslek']}\nDeneyim: {r['deneyim'] or 0:g} yıl\nEğitim: {r['egitim']}\nBeceriler: {', '.join(json.loads(r['beceriler']))}\n"
             f"Özet: {r['ozet']}" + (f"\nYer: {r['sehir']}" if r["sehir"] else ""))
+
+
+def _firma_alan(f: dict) -> set:
+    return set(f["alanlar"]) | set(f["sektorler"])
+
+
+def _alan_sec(r, zorla: bool) -> list[str]:
+    """Directory categories whose main work is the candidate's own job. Text similarity alone cannot tell software firms apart from the rest."""
+    if r["alan"] and not zorla:
+        return json.loads(r["alan"])
+    ad = sorted({a for f in M._index().values() for a in _firma_alan(f)})
+    d = _sor("Sen bir işe alım uzmanısın. Listeden, adayın KENDİ mesleğini firmanın asıl işi olarak yapan faaliyet alanlarını seç (en çok 8, en uygun önce). "
+             "Mesleğin yalnız destek işi olduğu alanları seçme. Uygun alan yoksa boş bırak. alanlar: seçtiğin numaralar.",
+             "ADAY:\n" + _cv_ozet_metni(r) + "\n\nALANLAR:\n" + "\n".join(f"{i}. {a}" for i, a in enumerate(ad, 1)), SEMA_ALAN, 300) if ad else None
+    if not d or not isinstance(d["alanlar"], list):
+        return json.loads(r["alan"]) if r["alan"] else []
+    sec = list(dict.fromkeys(ad[i - 1] for i in d["alanlar"] if isinstance(i, int) and 0 < i <= len(ad)))[:8]
+    with _db() as c:
+        c.execute("update cv set alan=? where id=?", (json.dumps(sec, ensure_ascii=False), r["id"]))
+    return sec
+
+
+def _firma_sec(r, v, zorla: bool) -> list[dict]:
+    """Firms worth scoring: the ones working in the candidate's field first, then the closest by text."""
+    fv, fk = M._vektor._yukle("firma", "firma.json")
+    if fv is None:
+        return []
+    F, alan, puan = M._index(), set(_alan_sec(r, zorla)), []
+    for a, p in zip(fk, (fv.astype(np.float32) @ v).tolist()):
+        f = F.get(a)
+        if not f or f["risk"]:
+            continue
+        n = len(alan & _firma_alan(f))
+        if n or f["yetenekler"] or len(f["aciklama"]) > 60:
+            puan.append((bool(n), p + 0.02 * min(n, 4), f))
+    puan.sort(key=lambda x: (-x[0], -x[1]))
+    alanli = [f for b, _, f in puan if b][:FIRMA_N]
+    return alanli + [f for b, _, f in puan if not b][:max(0, 6 - len(alanli))]
+
+
+def _firma_puanla(aday: str, firma: list[dict]) -> dict | None:
+    """{index: score}; None when the model answered for no group at all."""
+    out, cevap = {}, not firma
+    for b in range(0, len(firma), FIRMA_PARCA):
+        grup = firma[b:b + FIRMA_PARCA]
+        s = _sor("Sen bir işe alım uzmanısın. Adayın mesleği her firmanın yaptığı işe ne kadar uyuyor, 0-100 puan ver. Firmaların ilanı olmayabilir. "
+                 "Ölçü: 90-100 firmanın asıl işi adayın mesleği ve yaptığı projeler adayın deneyimine çok yakın; 80-89 asıl işi adayın mesleği, proje türü "
+                 "farklı ya da az biliniyor; 50-79 bu meslek firmada düzenli kullanılıyor ama asıl iş başka; 0-39 uymuyor. Her firmayı kendi başına bu ölçüyle "
+                 "değerlendir, listedeki sırası önemli değil; 1'er puan hassasiyetle ver. " + _ASIL_KURAL +
+                 "Her firmaya puan ver. neden: bir kısa cümle. eksik: boş bırak.",
+                 aday + "\n\nFİRMALAR:\n" + "\n".join(f"{i}. {_firma_isi(f, 1200)}" for i, f in enumerate(grup, 1)), SEMA_FPUAN, 3600)
+        if s:
+            cevap = True
+            out.update({b + i: x for i, x in _puanlar(s["firmalar"], len(grup)).items()})
+    return out if cevap else None
 
 
 def _isle(cid: int, zorla: bool = False) -> None:
@@ -241,30 +306,21 @@ def _isle(cid: int, zorla: bool = False) -> None:
         ilan = [ilan[i] for i in np.argsort(-p)[:ILAN_N]]
     else:
         ilan = []
-    F = M._index()
-    fv, fk = M._vektor._yukle("firma", "firma.json")
-    firma = []
-    if fv is not None:
-        for i in np.argsort(-(fv @ v.astype(np.float16)))[:60]:
-            f = F.get(fk[i])
-            if f and not f["risk"] and (f["yetenekler"] or len(f["aciklama"]) > 60):
-                firma.append(f)
-            if len(firma) == FIRMA_N:
-                break
-    iz = hashlib.sha1(json.dumps(["2"] + [[x["url"], x.get("aciklama")] for x in ilan] + [f["anahtar"] for f in firma], ensure_ascii=False).encode()).hexdigest()
+    firma = _firma_sec(r, v, zorla)
+    iz = hashlib.sha1(json.dumps(["3"] + [[x["url"], x.get("aciklama")] for x in ilan] + [f["anahtar"] for f in firma], ensure_ascii=False).encode()).hexdigest()
     if iz == r["aday_iz"] and not zorla:
         with _db() as c:
             c.execute("update cv set tarandi=? where id=?", (time.time(), cid))
         return
-    soru = ("ADAY:\n" + _cv_ozet_metni(r) + "\n\nİLANLAR:\n"
-            + "\n\n".join(f"{i}. {x['baslik']} ({x.get('yer', '')}, {x.get('calisma', '')})\n{(x.get('aciklama') or '')[:900]}" for i, x in enumerate(ilan, 1))
-            + "\n\nFİRMALAR (ilanı olmayabilir):\n"
-            + "\n".join(f"{i}. {_firma_isi(f)}" for i, f in enumerate(firma, 1)))
-    s = _sor("Sen bir işe alım uzmanısın. Adayı her ilan ve her firmayla karşılaştırıp 0-100 puan ver. İlanda istenen meslek, eğitim ve deneyim adayda yoksa "
-             "puan 50'nin altında olsun; benzer kelime yetmez. " + _ASIL_KURAL +
-             "neden: bir cümle. eksik: adayda olmayan şart, yoksa boş. oneriler: adaya en çok 4 kısa öneri; hangi belge, program ya da deneyimi eklerse bu "
-             "işlere daha uygun olur. Adayda olmayan bir şeyi var gibi yazma.", soru, SEMA_ESLES)
-    if not s:
+    aday = "ADAY:\n" + _cv_ozet_metni(r)
+    s = _sor("Sen bir işe alım uzmanısın. Adayı her ilanla karşılaştırıp 0-100 puan ver. İlanda istenen meslek, eğitim ve deneyim adayda yoksa "
+             "puan 50'nin altında olsun; benzer kelime yetmez. "
+             "neden: bir cümle. eksik: adayda olmayan şart, yoksa boş. oneriler: adaya en çok 4 kısa öneri; hangi belge, program ya da deneyimi eklerse kendi "
+             "mesleğinde daha güçlü olur. Adayda olmayan bir şeyi var gibi yazma.",
+             aday + "\n\nİLANLAR:\n" + "\n\n".join(f"{i}. {x['baslik']} ({x.get('yer', '')}, {x.get('calisma', '')})\n{(x.get('aciklama') or '')[:900]}" for i, x in enumerate(ilan, 1)),
+             SEMA_ESLES)
+    fp = _firma_puanla(aday, firma) if s else None
+    if not s or fp is None:
         with _db() as c:
             c.execute("update cv set durum='bekliyor' where id=?", (cid,))
         return
@@ -272,7 +328,7 @@ def _isle(cid: int, zorla: bool = False) -> None:
     for i, x in _puanlar(s["ilanlar"], len(ilan)).items():
         a = ilan[i]
         satir.append((cid, "ilan", a["url"], a["baslik"], a.get("firma") or "Firma adını gizlemiş", _ad_anahtar(a.get("firma") or ""), x["puan"], x["neden"], x["eksik"], simdi))
-    for i, x in _puanlar(s["firmalar"], len(firma)).items():
+    for i, x in fp.items():
         f = firma[i]
         satir.append((cid, "firma", f["anahtar"], "", f["ad"], f["anahtar"], round(x["puan"] * TAHMIN), x["neden"], x["eksik"], simdi))
     oner = [_kes(x, 200) for x in s["oneriler"] if _kes(x, 200)][:4] if isinstance(s["oneriler"], list) else []
@@ -374,12 +430,13 @@ def _firmaya_uygun(ad: str, anahtar: str | None, aranan: str) -> dict:
 
 
 # ======================= panel uçları (yalnız yönetici) =======================
-def _cv_nesne(r, es: list) -> dict:
+def _cv_nesne(r, es: list, on: list = ()) -> dict:
     d = {k: r[k] for k in ("id", "ad", "eposta", "telefon", "sehir", "meslek", "ozet", "deneyim", "egitim", "dosya_ad", "durum", "riza_kim", "riza_z", "yukleyen",
                            "olusturma", "tarandi")}
     es = sorted((dict(e) for e in es), key=lambda e: (-(e["puan"] >= ESIK), e["tur"] != "ilan", -e["puan"]))
     uygun = [e for e in es if e["puan"] >= ESIK]
     return {**d, "beceriler": json.loads(r["beceriler"]), "oneriler": json.loads(r["oneriler"]), "eslesmeler": es, "uygun": len(uygun),
+            "acik_is": sum(e["tur"] == "ilan" for e in uygun), "onerilen": [{**dict(o), "metin": _oneri_metni(r, o)} for o in on],
             "firmalar": list(dict.fromkeys(e["firma"] for e in uygun))}
 
 
@@ -389,7 +446,10 @@ def cv_liste(u: dict = Depends(_admin)):
         es: dict = {}
         for e in c.execute("select * from eslesme"):
             es.setdefault(e["cv_id"], []).append(e)
-        l = [_cv_nesne(r, es.get(r["id"], [])) for r in c.execute("select * from cv order by id desc")]
+        on: dict = {}
+        for o in c.execute("select * from oneri order by id desc"):
+            on.setdefault(o["cv_id"], []).append(o)
+        l = [_cv_nesne(r, es.get(r["id"], []), on.get(r["id"], [])) for r in c.execute("select * from cv order by id desc")]
         ist = [dict(r) for r in c.execute("select i.*, c.ad, c.meslek, c.telefon, c.eposta from istek i join cv c on c.id=i.cv_id order by i.durum desc, i.id desc")]
     firmalar = M._index()
     for cv in l:
@@ -521,6 +581,100 @@ def cv_dosya(cid: int, u: dict = Depends(_admin)):
     if not r or not (_klasor() / r["dosya"]).is_file():
         raise HTTPException(404, "CV bulunamadı.")
     return FileResponse(_klasor() / r["dosya"], filename=r["dosya_ad"], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+# ======================= elle öneri: adaya firma, ilana aday =======================
+def _oneri_metni(r, o) -> str:
+    """Text the admin can send to the firm. No name or contact: those are shared only when the firm wants to meet the candidate."""
+    bec = ", ".join(json.loads(r["beceriler"])[:6])
+    konu = f"“{o['baslik']}” ilanınız için" if o["tur"] == "ilan" else "Firmanız için"
+    return (f"Merhaba,\n\n{konu} OSTİM CV havuzundan bir aday öneriyoruz.\n\nMeslek: {r['meslek']}\n"
+            + (f"Deneyim: {r['deneyim']:g} yıl\n" if r["deneyim"] else "") + (f"Eğitim: {r['egitim']}\n" if r["egitim"] else "")
+            + (f"Beceriler: {bec}\n" if bec else "") + "\nGörüşmek isterseniz bu mesajı yanıtlayın, adayın iletişim bilgisini paylaşalım.\n\nOSTİM")
+
+
+def _hazir_cv(c, cid: int):
+    r = c.execute("select * from cv where id=?", (cid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "CV bulunamadı.")
+    if not r["ad"] or not r["meslek"]:
+        raise HTTPException(409, "Bu CV henüz taranmadı.")
+    return r
+
+
+def _ilan_bul(url: str) -> dict:
+    x = next((x for x in M.panel_is_ilanlari()["ilanlar"] if x["url"] == url), None)
+    if not x:
+        raise HTTPException(404, "İlan bulunamadı.")
+    return x
+
+
+@router.get("/api/panel/cv/{cid}/firmalar")
+def cv_firmalar(cid: int, q: str = "", u: dict = Depends(_admin)):
+    """Firms to suggest for a CV: the scored ones, or any firm by name or line of work."""
+    with _db() as c:
+        _hazir_cv(c, cid)
+        es = {e["hedef"]: e for e in c.execute("select * from eslesme where cv_id=? and tur='firma'", (cid,))}
+        on = {o[0] for o in c.execute("select hedef from oneri where cv_id=? and tur='firma'", (cid,))}
+    F, qk = M._index(), M._kucuk(q.strip())
+    if len(qk) >= 2:
+        l = [(0 if qk in M._kucuk(f["ad"]) else 1, f) for f in F.values() if qk in M._kucuk(f["ad"] + " | " + " | ".join(_firma_alan(f)))]
+        l = [f for _, f in sorted(l, key=lambda x: (x[0], -(es[x[1]["anahtar"]]["puan"] if x[1]["anahtar"] in es else -1), x[1]["ad"]))[:30]]
+    else:
+        l = [F[a] for a in sorted(es, key=lambda a: -es[a]["puan"]) if a in F]
+    return {"firmalar": [{"anahtar": f["anahtar"], "ad": f["ad"], "logo": f.get("logo", ""), "isi": ", ".join((f["alanlar"] + f["sektorler"])[:3]), "risk": bool(f["risk"]),
+                          "puan": es[f["anahtar"]]["puan"] if f["anahtar"] in es else None, "neden": es[f["anahtar"]]["neden"] if f["anahtar"] in es else "",
+                          "onerildi": f["anahtar"] in on} for f in l]}
+
+
+@router.post("/api/panel/cv/ilan-aday", dependencies=_O)
+def cv_ilan_aday(url: str = Form(...), u: dict = Depends(_admin)):
+    """Every CV in the pool for one ad; the closest ones are scored by the model."""
+    x = _ilan_bul(url)
+    metin = f"{x['baslik']}. {x.get('meslek') or ''}. {(x.get('aciklama') or x.get('ozet') or '')[:1500]}"
+    with _db() as c:
+        l = [dict(r) for r in c.execute("select id, ad, meslek, ozet, beceriler, deneyim, egitim, sehir, telefon, eposta, vektor from cv where ad!='' and meslek!=''")]
+        on = {o[0] for o in c.execute("select cv_id from oneri where tur='ilan' and hedef=?", (url,))}
+    g = M._vektor.gom([metin[:1500]], "belge") if l else None
+    if g is not None:
+        l.sort(key=lambda r: -float(np.frombuffer(r["vektor"], np.float32) @ g[0]) if r["vektor"] else 9)
+    s = _sor("Sen bir işe alım uzmanısın. İlana göre her adaya 0-100 puan ver. Meslek uymuyorsa puan 50'nin altında olsun. neden: bir cümle. "
+             "eksik: adayda olmayan önemli şart, yoksa boş. Yalnız yazılanlara dayan.",
+             "İLAN:\n" + metin + "\n\nADAYLAR:\n" + "\n\n".join(f"{i}.\n{_cv_ozet_metni(r)}" for i, r in enumerate(l[:CV_N], 1)), SEMA_FIRMA, 1400) if l else None
+    puan = _puanlar(s["adaylar"], min(len(l), CV_N)) if s else {}
+    out = [{**{k: r[k] for k in ("id", "ad", "meslek", "deneyim", "egitim", "sehir")}, **(puan.get(i) or {"puan": None, "neden": "", "eksik": ""}),
+            "onerildi": r["id"] in on} for i, r in enumerate(l)]
+    out.sort(key=lambda a: -(a["puan"] if a["puan"] is not None else -1))
+    return {"baslik": x["baslik"], "firma": x.get("firma") or "", "adaylar": out, "ai": bool(s)}
+
+
+@router.post("/api/panel/cv/oner", dependencies=_O)
+def cv_oner(cv: int = Form(...), tur: str = Form(...), hedef: str = Form(...), u: dict = Depends(_admin)):
+    """Records the suggestion and returns the text to send. Nothing is sent from here."""
+    if tur == "firma":
+        f = M._index().get(hedef)
+        if not f:
+            raise HTTPException(404, "Firma bulunamadı.")
+        baslik, firma, anahtar = "", f["ad"], hedef
+    elif tur == "ilan":
+        x = _ilan_bul(hedef)
+        baslik, firma, anahtar = x["baslik"], x.get("firma") or "Firma adını gizlemiş", x.get("anahtar")
+    else:
+        raise HTTPException(400, "Geçersiz öneri.")
+    with _db() as c:
+        r = _hazir_cv(c, cv)
+        c.execute("insert or ignore into oneri(cv_id, tur, hedef, baslik, firma, anahtar, kim, zaman) values (?,?,?,?,?,?,?,?)",
+                  (cv, tur, hedef, baslik, firma, anahtar, u["ad"], time.time()))
+        o = c.execute("select * from oneri where cv_id=? and tur=? and hedef=?", (cv, tur, hedef)).fetchone()
+    return {"id": o["id"], "metin": _oneri_metni(r, o)}
+
+
+@router.post("/api/panel/cv/oneri/{oid}/sil", dependencies=_O)
+def cv_oneri_sil(oid: int, u: dict = Depends(_admin)):
+    with _db() as c:
+        if not c.execute("delete from oneri where id=?", (oid,)).rowcount:
+            raise HTTPException(404, "Öneri bulunamadı.")
+    return {"ok": True}
 
 
 # ======================= firma portalı =======================

@@ -34,6 +34,72 @@
     bulFormu($("#cv-m"), { anahtar, ad }).requestSubmit();
   }
 
+  // ---------------- öner: adaya firma, ilana aday ----------------
+  const puanCip = p => p == null ? "" : `<span class="cip ${renk(p)}"><b>${p}</b></span>`;
+  const metinKutu = m => `<div class="cv-metin" style="margin-top:8px"><textarea class="g" rows="9" readonly style="width:100%" aria-label="Firmaya gönderilecek metin">${esc(m)}</textarea>
+    <div class="c-eylem" style="margin-top:6px"><button class="dug kucuk ana" type="button" data-kopya>Metni kopyala</button><span class="kucuk">Sistem göndermez. Metinde adayın adı ve telefonu yoktur.</span></div></div>`;
+  async function kopyala(b) {
+    const t = b.closest(".cv-metin").querySelector("textarea");
+    try { await navigator.clipboard.writeText(t.value); tost("Kopyalandı."); } catch { t.select(); }
+  }
+  const onerDug = (o, veri) => `<button class="dug kucuk ${o ? "" : "ana"}" type="button" ${veri} ${o ? "disabled" : ""}>${o ? "Önerildi" : "Öner"}</button>`;
+  async function onerTik(b, veri, bitince) {
+    b.disabled = true;
+    try {
+      const r = await post("/api/panel/cv/oner", veri);
+      b.textContent = "Önerildi"; b.classList.remove("ana");
+      b.closest("li").querySelector(".govde").insertAdjacentHTML("beforeend", metinKutu(r.metin));
+      bitince?.();
+    } catch (x) { tost(x.message, true); b.disabled = false; }
+  }
+  function firmaOner(x, bitince) {
+    modalAc("Firma öner", `${x.ad}, ${x.meslek}`, `<div class="ara-kutu">${ik("ara")}<input class="g" type="search" id="on-q" placeholder="Firma adı ya da iş alanı ara" aria-label="Firma ara"></div>
+      <p class="kucuk" id="on-alt" role="status" style="margin:10px 0 6px"></p><ul class="liste" id="on-l">${isk(4)}</ul>`);
+    const kutu = $("#on-l"), alt = $("#on-alt"), q = $("#on-q");
+    let no = 0, zam;
+    const yukle = async () => {
+      const s = ++no, a = q.value.trim();
+      try {
+        const r = await api(`/api/panel/cv/${x.id}/firmalar?q=${encodeURIComponent(a)}`);
+        if (s !== no || !kutu.isConnected) return;
+        alt.textContent = a.length > 1 ? `${r.firmalar.length} sonuç. Puanı olmayan firma bu CV ile karşılaştırılmadı.` : `Bu adayın işine en yakın ${r.firmalar.length} firma. Başka firma için ara.`;
+        kutu.innerHTML = r.firmalar.map(f => `<li style="align-items:flex-start">${logoK({ ad: f.ad, logo: f.logo })}<div class="govde"><b>${esc(f.ad)}</b> ${puanCip(f.puan)}${f.risk ? ' <span class="cip kirmizi">konkordato/iflas ilanı var</span>' : ""}
+          <div class="kucuk">${esc(f.isi)}</div>${f.neden ? `<div class="kucuk">${esc(f.neden)}</div>` : ""}</div>${onerDug(f.onerildi, `data-on="${esc(f.anahtar)}"`)}</li>`).join("") || `<li>${bosDurum("Firma bulunamadı.")}</li>`;
+      } catch (e) { if (s === no && kutu.isConnected) kutu.innerHTML = `<li class="kucuk">${esc(e.message)}</li>`; }
+    };
+    q.oninput = () => { clearTimeout(zam); zam = setTimeout(yukle, 250); };
+    kutu.onclick = e => {
+      const b = e.target.closest("[data-on]"), k = e.target.closest("[data-kopya]");
+      if (k) kopyala(k);
+      if (b) onerTik(b, { cv: x.id, tur: "firma", hedef: b.dataset.on }, bitince);
+    };
+    yukle();
+  }
+  async function ilanIcin(url, ad) {
+    modalAc("İlana CV öner", ad, `<p class="kucuk" id="ia-alt" role="status">Havuzdaki CV'ler ilanla karşılaştırılıyor…</p><div id="ia-ara" hidden class="ara-kutu">${ik("ara")}<input class="g" type="search" id="ia-q" placeholder="Ad ya da meslek ara" aria-label="CV ara"></div><ul class="liste" id="ia-l">${isk(4)}</ul>`);
+    const kutu = $("#ia-l"), alt = $("#ia-alt"), q = $("#ia-q");
+    let r;
+    try { r = await post("/api/panel/cv/ilan-aday", { url }); } catch (e) { if (kutu.isConnected) { alt.textContent = e.message; kutu.innerHTML = ""; } return; }
+    if (!kutu.isConnected) return;
+    alt.textContent = !r.adaylar.length ? "Havuzda henüz taranmış CV yok. Önce CV havuzu sayfasından yükle." : `${r.firma || "Firma adını gizlemiş"}: havuzdan seçip öner.${r.ai ? "" : " Yapay zekâ şu an cevap vermedi, puan yok."}`;
+    $("#ia-ara").hidden = r.adaylar.length < 6;
+    const ciz = () => {
+      const k = katla(q.value.trim());
+      kutu.innerHTML = r.adaylar.filter(a => !k || katla(a.ad + " " + a.meslek).includes(k)).slice(0, 50).map(a => `<li style="align-items:flex-start"><div class="govde"><b>${esc(a.ad)}</b> ${puanCip(a.puan)}
+        <div class="kucuk">${[a.meslek, a.deneyim ? `${a.deneyim} yıl deneyim` : "", a.egitim, a.sehir].filter(Boolean).map(esc).join(" · ")}</div>
+        ${a.neden ? `<div class="kucuk">${esc(a.neden)}</div>` : ""}${a.eksik ? `<div class="kucuk"><b>Eksik:</b> ${esc(a.eksik)}</div>` : ""}</div>
+        <a class="dug kucuk" href="/api/panel/cv/${a.id}/dosya">${ik("belge")} CV</a>${onerDug(a.onerildi, `data-on="${a.id}"`)}</li>`).join("");
+    };
+    q.oninput = ciz;
+    kutu.onclick = e => {
+      const b = e.target.closest("[data-on]"), k = e.target.closest("[data-kopya]");
+      if (k) kopyala(k);
+      if (b) onerTik(b, { cv: b.dataset.on, tur: "ilan", hedef: url }, () => { r.adaylar.find(a => a.id === Number(b.dataset.on)).onerildi = true; });
+    };
+    ciz();
+  }
+  document.addEventListener("click", e => { const b = e.target.closest("[data-cv-oner]"); if (b) ilanIcin(b.dataset.cvOner, b.dataset.ad || ""); });
+
   // ---------------- sayfa: CV havuzu ----------------
   const DURUM = { ad_gerekli: ["amber", "Adını yaz"], yeni: ["mavi", "Sırada"], bekliyor: ["amber", "Yapay zekâ bekleniyor"] };
   async function havuz(sec) {
@@ -63,18 +129,19 @@
     const kart = x => {
       const dr = DURUM[x.durum], ust = x.eslesmeler.filter(e => e.puan >= d.esik), alt = x.eslesmeler.filter(e => e.puan < d.esik);
       return `<li class="cv-k${x.uygun ? " yandi" : ""}" style="align-items:flex-start"><div class="govde">
-        <div class="cipler"><b tabindex="0" class="cv-ad">${esc(x.ad || x.dosya_ad)}</b>${x.uygun ? `<span class="cip yesil">${x.uygun} uygun iş</span>` : ""}${dr ? `<span class="cip ${dr[0]}">${dr[1]}</span>` : ""}
-          ${x.firmalar.length ? `<div class="cv-ip" role="tooltip"><b>Eşleşen firmalar</b>${ust.map(e => `<div>${esc(e.firma)}${e.tur === "ilan" ? `: ${esc(e.baslik)}` : ""} <b>${e.puan}</b></div>`).join("")}</div>` : ""}</div>
+        <div class="cipler"><b tabindex="0" class="cv-ad">${esc(x.ad || x.dosya_ad)}</b>${x.acik_is ? `<span class="cip yesil">${x.acik_is} açık iş</span>` : ""}${x.uygun > x.acik_is ? `<span class="cip mavi">${x.uygun - x.acik_is} olası firma</span>` : ""}${dr ? `<span class="cip ${dr[0]}">${dr[1]}</span>` : ""}
+          ${x.firmalar.length ? `<div class="cv-ip" role="tooltip"><b>Eşleşen firmalar</b>${ust.slice(0, 8).map(e => `<div>${esc(e.firma)}${e.tur === "ilan" ? `: ${esc(e.baslik)}` : ""} <b>${e.puan}</b></div>`).join("")}</div>` : ""}</div>
         <div class="kucuk">${[x.meslek, x.deneyim ? `${x.deneyim} yıl deneyim` : "", x.egitim, x.sehir].filter(Boolean).map(esc).join(" · ")}</div>
         <div class="kucuk">${[x.telefon, x.eposta].filter(Boolean).map(esc).join(" · ")}</div>
         ${x.durum === "ad_gerekli" ? `<form class="cv-adform cipler" data-id="${x.id}" style="margin-top:6px"><input class="g" name="ad" required minlength="3" maxlength="80" placeholder="CV'deki ad okunamadı, adayın adını yaz" aria-label="Adayın adı"><button class="dug kucuk ana" type="submit">Kaydet ve tara</button></form>` : ""}
         <details style="margin-top:6px"><summary class="kucuk" style="cursor:pointer;font-weight:600">Eşleşmeler ve öneriler</summary>
           ${x.ozet ? `<p class="kucuk" style="margin:6px 0">${esc(x.ozet)}</p>` : ""}${x.beceriler.length ? `<div class="cipler">${x.beceriler.map(beceri).join("")}</div>` : ""}
-          ${ust.length ? `<ul class="liste">${ust.map(esSatir).join("")}</ul>` : `<p class="kucuk" style="margin:6px 0">${x.durum === "hazir" ? "Şu an tam uyan iş yok." : "Henüz taranmadı."}</p>`}
+          ${ust.length ? `<ul class="liste">${ust.slice(0, 8).map(esSatir).join("")}</ul>${ust.length > 8 ? `<details><summary class="kucuk" style="cursor:pointer">Uyan diğer ${ust.length - 8} firma</summary><ul class="liste">${ust.slice(8).map(esSatir).join("")}</ul></details>` : ""}` : `<p class="kucuk" style="margin:6px 0">${x.durum === "hazir" ? "Şu an tam uyan iş yok." : "Henüz taranmadı."}</p>`}
           ${alt.length ? `<details><summary class="kucuk" style="cursor:pointer">Düşük puanlılar (${alt.length})</summary><ul class="liste">${alt.map(esSatir).join("")}</ul></details>` : ""}
           ${x.oneriler.length ? `<div class="kucuk" style="font-weight:700;margin-top:8px">Bunları eklerse daha iyi olur</div><ul class="kucuk" style="margin:0;padding-left:18px;line-height:1.6">${x.oneriler.map(o => `<li>${esc(o)}</li>`).join("")}</ul>` : ""}
+          ${x.onerilen.length ? `<div class="kucuk" style="font-weight:700;margin-top:10px">Önerdiklerin</div>${x.onerilen.map(o => `<details><summary class="kucuk" style="cursor:pointer">${esc(o.firma)}${o.baslik ? `: ${esc(o.baslik)}` : ""} · ${esc(o.kim)}, ${esc(fmt.once(o.zaman))}</summary>${metinKutu(o.metin)}<button class="dug kucuk hayalet" type="button" data-on-sil="${o.id}">Öneriyi kaldır</button></details>`).join("")}` : ""}
           <p class="kucuk" style="margin:8px 0 0">Rıza: ${esc(fmt.gun(new Date(x.riza_z * 1000).toISOString().slice(0, 10)))}, kaydeden ${esc(x.riza_kim)}${x.tarandi ? ` · son tarama ${esc(fmt.once(x.tarandi))}` : ""}</p></details>
-        <div class="c-eylem" style="margin-top:6px"><a class="dug kucuk" href="/api/panel/cv/${x.id}/dosya">${ik("belge")} CV'yi aç</a>${x.ad ? `<button class="dug kucuk" type="button" data-cv-tara="${x.id}">${ik("yenile")} Tara</button><button class="dug kucuk hayalet" type="button" data-cv-duz="${x.id}">Bilgiyi düzelt</button>` : ""}
+        <div class="c-eylem" style="margin-top:6px"><a class="dug kucuk" href="/api/panel/cv/${x.id}/dosya">${ik("belge")} CV'yi aç</a>${x.ad && x.meslek ? `<button class="dug kucuk" type="button" data-cv-firma="${x.id}">${ik("firma")} Firma öner</button>` : ""}${x.ad ? `<button class="dug kucuk" type="button" data-cv-tara="${x.id}">${ik("yenile")} Tara</button><button class="dug kucuk hayalet" type="button" data-cv-duz="${x.id}">Bilgiyi düzelt</button>` : ""}
           <button class="dug kucuk hayalet" type="button" data-cv-sil="${x.id}">Sil</button></div></div></li>`;
     };
     const ciz = () => {
@@ -129,6 +196,10 @@
     liste.addEventListener("submit", e => { const f = e.target.closest(".cv-adform"); if (!f) return; e.preventDefault(); yap($("button", f), async () => { const x = d.cvler.find(c => c.id === Number(f.dataset.id)); await post(`/api/panel/cv/${x.id}/bilgi`, { ad: f.ad.value.trim(), telefon: x.telefon, eposta: x.eposta, sehir: x.sehir }); await yukle(); }); });
     liste.addEventListener("click", e => {
       const t = e.target.closest("[data-cv-tara]"), s = e.target.closest("[data-cv-sil]"), z = e.target.closest("[data-cv-duz]");
+      const fo = e.target.closest("[data-cv-firma]"), ko = e.target.closest("[data-kopya]"), os = e.target.closest("[data-on-sil]");
+      if (fo) firmaOner(d.cvler.find(c => c.id === Number(fo.dataset.cvFirma)), () => yukle(false).catch(() => {}));
+      if (ko) kopyala(ko);
+      if (os) yap(os, async () => { await post(`/api/panel/cv/oneri/${os.dataset.onSil}/sil`); await yukle(false); });
       if (t) yap(t, async () => { await post("/api/panel/cv/tara", { id: t.dataset.cvTara }); await yukle(); });
       if (s && confirm("Bu CV, dosyası ve eşleşmeleriyle birlikte kalıcı olarak silinsin mi?")) yap(s, async () => { await post(`/api/panel/cv/${s.dataset.cvSil}/sil`); tost("CV silindi."); await yukle(); });
       if (z) {
@@ -139,7 +210,7 @@
     });
     await yukle();
   }
-  window.CVH = { havuz, firmaIcin };
+  window.CVH = { havuz, firmaIcin, ilanIcin };
 
   // ---------------- sayfa: küme adayları ----------------
   const AD = { davet: ["mavi", "Davet edildi"], sonra: ["amber", "Sonra bakılacak"], uygun_degil: ["", "Uygun değil"], uye_oldu: ["yesil", "Üye oldu"] };

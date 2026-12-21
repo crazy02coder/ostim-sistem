@@ -26,7 +26,12 @@ def cv(ana, V, firmalar, monkeypatch, tmp_path):
             return {"meslek": "CNC torna operatörü", "ozet": "Beş yıl CNC.", "beceriler": ["Fanuc", "Teknik resim"], "deneyim_yil": 5, "egitim": "Meslek lisesi"}
         if sema is C.SEMA_FIRMA:
             return {"adaylar": [{"no": 1, "puan": 88, "neden": "Aynı iş", "eksik": ""}]}
-        return {"ilanlar": [{"no": 1, "puan": 82, "neden": "CNC ilanı", "eksik": "CAM"}], "firmalar": [{"no": 1, "puan": 70, "neden": "Talaşlı", "eksik": ""}, {"no": 99, "puan": 90, "neden": "", "eksik": ""}],
+        if sema is C.SEMA_ALAN:
+            sira = [x.split(". ", 1)[1] for x in soru.split("ALANLAR:\n")[1].splitlines()]
+            return {"alanlar": [sira.index("Talaşlı imalat") + 1, 999]}
+        if sema is C.SEMA_FPUAN:
+            return {"firmalar": [{"no": 1, "puan": 70, "neden": "Talaşlı", "eksik": ""}, {"no": 99, "puan": 90, "neden": "", "eksik": ""}]}
+        return {"ilanlar": [{"no": 1, "puan": 82, "neden": "CNC ilanı", "eksik": "CAM"}],
                 "oneriler": ["CAM belgesi ekle"]}
     monkeypatch.setattr(C, "_sor", sor)
     monkeypatch.setattr(C, "_ilanlar", lambda: ([{"url": "https://i.example/1", "baslik": "CNC Operatörü", "firma": "Dış Firma A.Ş.", "aciklama": "CNC"}], np.ones((1, 4), np.float32)))
@@ -64,6 +69,41 @@ def test_cv_akisi(cv, panel, panel_kullanici, istemci_yap, tmp_path):
     assert a["puan"] == 88 and a["ad"] == "Ayşe Nur Yıldız"
     assert panel.post(f"/api/panel/cv/{x['id']}/sil").status_code == 200
     assert panel.get("/api/panel/cv").json()["cvler"] == [] and not list((tmp_path / "cv").iterdir())
+
+
+def test_ayni_isi_yapan_firma_metin_uzak_olsa_da_puanlanir(cv, ana, firmalar, monkeypatch):
+    # 40 unrelated firms are closer by text; the firm in the candidate's own field must still be scored first
+    F = {**firmalar, **{f"uzak {i}": {**firmalar["kaucuk conta"], "anahtar": f"uzak {i}", "ad": f"Uzak {i}"} for i in range(40)}}
+    k = [a for a in F if a != "hassas cnc"] + ["hassas cnc"]
+    monkeypatch.setattr(ana, "_index", lambda: F)
+    monkeypatch.setattr(ana._vektor, "_yukle", lambda a, b: (np.array([[1, 0]] * (len(k) - 1) + [[0, 1]], np.float16), k))
+    r = {"id": 0, "alan": '["Talaşlı imalat"]'}
+    sec = [f["anahtar"] for f in cv._firma_sec(r, np.array([1, 0], np.float32), False)]
+    assert sec[0] == "hassas cnc" and len(sec) == 6 and "elastomer teknik" not in sec
+
+
+def test_oneri(cv, ana, panel, panel_kullanici, monkeypatch):
+    _yukle(panel)
+    cid = panel.get("/api/panel/cv").json()["cvler"][0]["id"]
+    ilan = {"url": "https://i.example/1", "baslik": "CNC Operatörü", "firma": "Dış Firma A.Ş.", "aciklama": "CNC", "anahtar": None}
+    monkeypatch.setattr(ana, "panel_is_ilanlari", lambda: {"ilanlar": [ilan]})
+    f = panel.get(f"/api/panel/cv/{cid}/firmalar").json()["firmalar"]
+    assert [(x["anahtar"], x["puan"], x["onerildi"]) for x in f] == [("hassas cnc", 52, False)]
+    assert [x["anahtar"] for x in panel.get(f"/api/panel/cv/{cid}/firmalar?q=arca").json()["firmalar"]] == ["arca yazilim"]
+    a = panel.post("/api/panel/cv/ilan-aday", data={"url": ilan["url"]}).json()["adaylar"]
+    assert a[0]["puan"] == 88 and not a[0]["onerildi"] and "yıldız" not in cv.giden[-1].lower()
+    for tur, hedef in (("firma", "arca yazilim"), ("ilan", ilan["url"]), ("ilan", ilan["url"])):
+        r = panel.post("/api/panel/cv/oner", data={"cv": cid, "tur": tur, "hedef": hedef})
+        assert r.status_code == 200 and not any(iz in r.json()["metin"] for iz in ("Ayşe", "Yıldız", "0532", "ornek.example")), r.text
+    on = panel.get("/api/panel/cv").json()["cvler"][0]["onerilen"]
+    assert [(o["tur"], o["firma"]) for o in on] == [("ilan", "Dış Firma A.Ş."), ("firma", "Arca Yazılım A.Ş.")]
+    assert panel.post("/api/panel/cv/ilan-aday", data={"url": ilan["url"]}).json()["adaylar"][0]["onerildi"]
+    assert panel.post(f"/api/panel/cv/oneri/{on[0]['id']}/sil").status_code == 200
+    assert len(panel.get("/api/panel/cv").json()["cvler"][0]["onerilen"]) == 1
+    assert panel.post("/api/panel/cv/oner", data={"cv": cid, "tur": "firma", "hedef": "yok"}).status_code == 404
+    for y in (panel_kullanici.get(f"/api/panel/cv/{cid}/firmalar"), panel_kullanici.post("/api/panel/cv/oner", data={"cv": cid, "tur": "firma", "hedef": "arca yazilim"}),
+              panel_kullanici.post("/api/panel/cv/ilan-aday", data={"url": ilan["url"]})):
+        assert y.status_code == 403
 
 
 def test_adi_okunamayan_cv_modele_gitmez(cv, panel):

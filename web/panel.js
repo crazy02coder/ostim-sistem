@@ -761,7 +761,7 @@ GORUNUM.isilan = async (sec, p) => {
         const ust = `<div class="cipler" style="margin-bottom:4px">${firma}<span class="cip ${e[0]}">${e[1]}</span>${x.kaynak === "linkedin" ? '<span class="cip mavi">LinkedIn</span>' : ""}</div>`;
         if (x.kaynak === "istihdam") return istSatir(x, ust);
         return `<li class="tik" style="align-items:flex-start"><span class="cip yesil">açık</span><div class="govde">${ust}<a class="ad" style="white-space:normal" href="${esc(guvenliUrl(x.url))}" target="_blank" rel="noopener">${esc(x.baslik)}</a>${x.ozet ? `<div class="kucuk">${esc(x.ozet.slice(0, 160))}</div>` : ""}
-          <div class="c-eylem" style="margin-top:6px"><button class="dug kucuk" data-li-detay="${esc(x.url)}">${ik("belge")} Detay</button><button class="dug kucuk" data-cv="linkedin" data-url="${esc(x.url)}">${ik("belge")} CV kontrol et</button></div>
+          <div class="c-eylem" style="margin-top:6px"><button class="dug kucuk" data-li-detay="${esc(x.url)}">${ik("belge")} Detay</button><button class="dug kucuk" data-cv="linkedin" data-url="${esc(x.url)}">${ik("belge")} CV kontrol et</button>${BEN.admin ? `<button class="dug kucuk" data-cv-oner="${esc(x.url)}" data-ad="${esc(x.baslik)}">${ik("arti")} Havuzdan CV öner</button>` : ""}</div>
           <div class="li-detay" hidden></div><div class="cv-kutu" hidden></div></div></li>`;
       }).join("");
     });
@@ -1573,7 +1573,7 @@ function istSatir(x, ek = "") {
       ${x.firma || x.firma_gizli ? `<div class="kucuk" style="margin-top:6px;line-height:1.55"><b>${esc(x.firma || "Firma adını gizlemiş")}</b>${x.alim ? ` · ${esc(x.alim)} kişi alınacak` : ""}${x.firma_adres ? `<br>${esc(x.firma_adres)}` : ""}${x.firma_tanitim ? `<br>${esc(x.firma_tanitim)}` : ""}${x.firma_tel ? `<br>${esc(x.firma_tel)}` : ""}${x.firma_web ? `<br><a href="${esc(guvenliUrl(x.firma_web))}" target="_blank" rel="noopener">${esc(x.firma_web)}</a>` : ""}${x.firma_url ? `<br><a href="${esc(guvenliUrl(x.firma_url))}" target="_blank" rel="noopener">Firmanın istihdam sayfası</a>` : ""}
         ${ek && x.firma && !x.firma_tanitim && !x.firma_web ? `<br><span>Bu firmanın tanıtımı kayıtlarda yok.</span> <button type="button" class="dug kucuk" data-ilan-firma="${esc(x.firma)}">${ik("ara")} İnternette ara</button><span class="ilan-firma-son"></span>` : ""}</div>` : ""}
       ${x.aciklama ? `<div class="kucuk" style="white-space:pre-line;max-height:300px;overflow:auto;line-height:1.55;margin-top:8px">${esc(x.aciklama)}</div>` : ""}</details>` : ""}
-    <div class="c-eylem" style="margin-top:6px"><button class="dug kucuk" data-cv="istihdam" data-url="${esc(x.url)}">${ik("belge")} CV kontrol et</button></div>
+    <div class="c-eylem" style="margin-top:6px"><button class="dug kucuk" data-cv="istihdam" data-url="${esc(x.url)}">${ik("belge")} CV kontrol et</button>${BEN.admin ? `<button class="dug kucuk" data-cv-oner="${esc(x.url)}" data-ad="${esc(x.baslik)}">${ik("arti")} Havuzdan CV öner</button>` : ""}</div>
     <div class="cv-kutu" hidden></div></div></li>`;
 }
 function ilanEylemBagla(k) {
