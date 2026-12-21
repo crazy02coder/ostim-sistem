@@ -1,4 +1,4 @@
-/* OSTİM paneli: üretim takibi (window.SPU). #uretim görünümü, pay penceresi, proje içi Üretim sekmesi ve yedek firma penceresi.
+/* OSTİM paneli: üretim takibi (window.SPU). #uretim görünümü, iş ayrıntıları, proje içi Üretim sekmesi ve yedek firma penceresi.
    panel.js'ten önce yüklenir; panel.js küresellerine (api, post, tost, modal, hashYaz, BEN), window.SP ve window.SPK'ya
    yalnız çağrı anında erişir. Ortak parçalar window.SPO'dadır. */
 (() => {
@@ -101,7 +101,7 @@
     return S.serit({
       satirlar: (P.paylar || []).map(p => ({
         anahtar: p.anahtar, basla: p.basla, teslim: p.teslim, tahmini: p.tahmini, bitti: p.bitti, oran: p.oran, durum: p.durum,
-        ad: `<button class="sp-u-ad" type="button" data-sp-u="pay" data-sp-u-no="${esc(p.anahtar)}" aria-haspopup="dialog">${esc(p.firma_ad)}</button>`,
+        ad: `<button class="sp-u-ad" type="button" data-sp-u="pay" data-sp-u-no="${esc(p.anahtar)}" >${logoK({ad:p.firma_ad,logo:p.logo})}<span>${esc(p.firma_ad)}</span></button>`,
         alt: `${esc(p.kalem_ad)}, ${esc(miktar(p.atanan, p.birim))}${p.devirden ? ", devraldı" : ""}`,
         sag: `${S.uretimCip(p.durum)}<span>${sureHtml(p)}</span>`,
         alt2: payAlt(p, ops), veri: ` data-u-satir="${esc(p.anahtar)}"`,
@@ -177,7 +177,7 @@
     return `<ol class="sp-u-kayitlar">${g.map(k => `<li class="t-${esc(k.tur)}"><span class="sp-u-kayit-ik">${ik(KAYIT_IK[k.tur] || "bilgi")}</span><div><b>${esc(k.metin)}</b><small>${esc([firma ? k.firma_ad : "", firma ? k.kalem_ad : "", k.kim && k.kim !== k.firma_ad ? `${k.kim} girdi` : "", S.tarihSaat(k.zaman)].filter(Boolean).join(", "))}</small></div></li>`).join("")}</ol>
       ${l.length > sinir && !hepsi ? `<button class="dug kucuk" type="button" data-sp-u="gecmis-hepsi">${sayi(l.length)} hareketin hepsini göster</button>` : ""}`;
   }
-  // Fotoğraf düğmeleri pay penceresinde ve sekmede aynı. Bu fonksiyon tıklamayı üstlendiyse true döner.
+  // Fotoğraf düğmeleri iş ayrıntılarında ve sekmede aynı. Bu fonksiyon tıklamayı üstlendiyse true döner.
   function fotoTik(ad, no, dug, fotolar, yenile) {
     const f = fotolar.find(x => String(x.id) === String(no));
     if (!["foto-ac", "foto-musteri", "foto-sil"].includes(ad)) return false;
@@ -279,26 +279,41 @@
     window.SP.islem($('[type="submit"]', f), async () => { const r = await post(yol, v); f.reset(); tost(tamam); uygula(r); }, { bekle: "Kaydediliyor", hataEl: $("[data-u-hata]", f) });
   }
 
-  // ---------------- pay penceresi ----------------
-  function payAc(pid, no, { veri = null, degisti } = {}) {
+  // ---------------- iş ayrıntıları ----------------
+  function payAc(pid, no, { veri, degisti, alan, geri }) {
     let D = veri, istek = 0, hepsi = false, yukluyor = false, birak = () => {};
     const ilk = payBul(D, no);
-    const kap = window.SP.modal(ilk?.firma_ad || "Firmanın işi", ilk ? `${ilk.kalem_ad}, ${D.proje.kod}` : "", `<div class="sp-u-pay">
+    alan.innerHTML = `<article class="kart sp-u-pay">
+      <div class="is-bas"><button type="button" class="dug" data-geri>${ik("geri")} Tüm işler</button>${logoK({ad:ilk.firma_ad,logo:ilk.logo},true)}<div><h2>${esc(ilk.firma_ad)}</h2><span class="kucuk">${esc(ilk.kalem_ad)} · ${esc(D.proje.kod)}</span></div></div>
+      <nav class="is-nav" aria-label="İş ayrıntıları"></nav>
       <div data-u-b="durum" tabindex="-1">${S.iskelet(3)}</div><div data-u-b="islem"></div><section data-u-b="gon-kutu" hidden><h3>Gönderimler</h3><div data-u-b="gon"></div></section><div data-u-b="rota"></div><div data-u-b="form"></div>
       <section data-u-b="foto-kutu" hidden><div class="sp-u-bolum-bas"><h3>Fotoğraflar</h3><span data-u-ekle></span></div><p class="kucuk" role="status" data-u-yukleme></p><div data-u-b="foto"></div></section>
-      <section data-u-b="gecmis-kutu" hidden><h3>Bu işin geçmişi</h3><div data-u-b="gecmis"></div></section></div>`);
+      <section data-u-b="gecmis-kutu" hidden><h3>Bu işin geçmişi</h3><div data-u-b="gecmis"></div></section><div data-u-b="hareket"></div></article>`;
+    const kart = alan.firstElementChild, kap = () => kart.isConnected ? kart : null;
+    const gruplar = [["İş takibi","durum","islem","form"],["Gönderimler ve sorunlar","gon-kutu"],["Rota","rota"],["Kargo hareketleri","hareket"],["Fotoğraflar","foto-kutu"],["Geçmiş","gecmis-kutu"]];
+    let aktif = 0;
+    const gezin = i => {
+      aktif = i;
+      gruplar.forEach(([, ...bolum], j) => bolum.forEach(ad => B(ad).classList.toggle("is-gizli", j !== i)));
+      $$("[data-is-tab]", kart).forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.isTab === i)));
+      const rota = $('[data-sp-u="rota"]', kart);
+      if (i === 2 && rota && !rota.hidden && !rota.disabled) rotaAc(rota);
+    };
+    kart.querySelector("[data-geri]").onclick = geri;
+    kart.querySelector("nav").onclick = e => { const b=e.target.closest("[data-is-tab]"); if(b) gezin(+b.dataset.isTab); };
     const K = kap(), B = ad => $(`[data-u-b="${ad}"]`, K), pay = () => payBul(D, no);
 
     function ciz() {
       const p = pay();
       if (!kap()) return;
       if (!p) {
+        gezin(0); K.querySelector("nav").hidden = true;
         yaz(B("durum"), S.bos("Bu iş artık bu firmada değil", "Başka firmaya devredilmiş ya da kaldırılmış olabilir.", "paket"));
         ["islem", "rota", "form"].forEach(x => yaz(B(x), ""));
         B("gon-kutu").hidden = B("foto-kutu").hidden = B("gecmis-kutu").hidden = true;
         return;
       }
-      if (!B("durum").closest("[hidden]")) { $("#m-baslik").textContent = p.firma_ad; $("#m-alt").textContent = `${p.kalem_ad}, ${D.proje.kod}`; }
+
       const dij = dijitalMi(p.tur), benimSv = (D.sevkiyatlar || []).filter(x => Number(x.davet_id) === Number(p.davet_id) && Number(x.kalem_id) === Number(p.kalem_id));
       const yazar = D.yazabilir, kirmizi = KIRMIZI.includes(p.durum), gonderilecek = yuvarla(Math.max(0, p.biten - p.sevk_adet)), yolda = yuvarla(Math.max(0, p.sevk_adet - p.teslim_adet));
       const bilgi = [
@@ -329,7 +344,11 @@
       yaz(B("islem"), yazar ? `<p class="kucuk">Firma haber verdiyse onun adına işaretle.</p><div class="sp-p-dugler">${d.join("")}</div>` : "");
 
       B("gon-kutu").hidden = !benimSv.length;
-      yaz(B("gon"), gonderimHtml(benimSv, { yazar, on: "svp", adres: D.proje?.teslim_adres }));
+      const sorunlu = benimSv.filter(s=>s.durum==="sorun" || s.sorunlar?.some(t=>t.durum==="acik") || S.iadeAcik(s,"panel"));
+      const kalan = benimSv.filter(s=>!sorunlu.includes(s));
+      const sevk = (l,on) => l.length ? gonderimHtml(l,{yazar,on,adres:D.proje?.teslim_adres}) : "";
+      yaz(B("gon"), (sorunlu.length ? `<h3 class="bekleyen">${ik("uyari")} İşlem bekleyen gönderimler · ${sorunlu.length}</h3>${sevk(sorunlu,"svps")}` : "") +
+        (sorunlu.length && kalan.length ? `<details class="sp-p-ac" data-u-ac="diger"><summary>Diğer gönderimler (${kalan.length})</summary>${sevk(kalan,"svp")}</details>` : sevk(kalan,"svp")));
       yaz(B("rota"), !dij && (gonderilecek > 0 || yolda > 0 || p.sevk_adet > 0) ? `<section class="sp-u-rota"><div class="sp-u-bolum-bas"><h3>Sevkiyat rotası</h3><button class="dug kucuk" type="button" data-sp-u="rota">${ik("konum")} Rotayı haritada göster</button></div><div data-u-rota></div></section>` : "");
 
       const hataP = '<p class="mesaj" role="alert" data-u-hata></p>', ad = esc(p.birim || "adet");
@@ -353,6 +372,13 @@
       yaz(B("form"), yazar ? `<div class="sp-u-formlar">${f.join("")}</div><datalist id="sp-u-sebepler">${SEBEPLER.map(s => `<option value="${esc(s)}"></option>`).join("")}</datalist>` : "");
 
       const benim = x => Number(x.davet_id) === Number(p.davet_id) && Number(x.kalem_id) === Number(p.kalem_id);
+      const hareket = (D.kargo || []).filter(g => g.davet_id != null && g.kalem_id != null ? benim(g) : g.firma_ad === p.firma_ad && g.kalem_ad === p.kalem_ad);
+      yaz(B("hareket"), hareket.map(g => S.kargo(g,{kim:"panel", son:Infinity, baslik:g.kalem_ad})).join(""));
+      const varMi = [true, benimSv.length, !!B("rota").innerHTML, !!B("hareket").innerHTML, true, true];
+      yaz(K.querySelector("nav"), gruplar.map(([ad],i) => varMi[i] ? `<button type="button" data-is-tab="${i}">${ad}${i===1 ? " · "+benimSv.length : ""}</button>` : "").join(""));
+      if (!K.dataset.ilk && sorunlu.length) aktif=1;
+      K.dataset.ilk="1";
+      gezin(varMi[aktif] ? aktif : 0);
       const fotolar = (D.fotolar || []).filter(benim), kayitlar = (D.kayitlar || []).filter(benim);
       B("foto-kutu").hidden = B("gecmis-kutu").hidden = false;
       if (!yukluyor) yaz($("[data-u-ekle]", K), yazar ? `<label class="dug kucuk sp-u-dosya">${ik("kamera")} Fotoğraf ekle<input id="sp-u-dosya" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>` : "");
@@ -454,9 +480,9 @@
       else if (ad === "sv") gonderimTik(x, b, D?.sevkiyatlar || [], uygula);
       else if (ad === "rota") rotaAc(b);
       else if (ad === "tekrar") yukle();
-      else if (ad === "git") modal.close();   // bağlantı projeye götürür, pencere önde kalmasın
+      else if (ad === "git") geri();
       else if (ad === "tarih-kabul" && p) tarihKabul(p, b, uygula);
-      else if (ad === "yedek" && p) { birak(); yedekAc(p.davet_id, p.kalem_id, { bitince: degisti }); }
+      else if (ad === "yedek" && p) { yedekAc(p.davet_id, p.kalem_id, { bitince: degisti }); }
       else if (ad === "gecmis-hepsi") { hepsi = true; ciz(); odakYerine(); }
       else fotoTik(ad, x, b, D?.fotolar || [], async () => { await yukle(); odakYerine(); degisti?.(D); });
     });
@@ -466,8 +492,8 @@
     const gec = gecikmeli(() => (kap() ? yukle() : birak()), 400);
     birak = dinle((tur, v) => { if (!kap()) { birak(); return; } if (geldiMi(tur, v, pid)) gec(); });
     if (D) ciz();
-    B("durum").focus({ preventScroll: true });
-    yukle();
+    K.querySelector("[data-geri]").focus({ preventScroll: true });
+    return () => { gec.iptal(); birak(); };
   }
 
   // ---------------- #uretim görünümü ----------------
@@ -484,9 +510,13 @@
   }
   async function uretim(sec, p = {}) {
     let R = null, secim = SUZGEC.some(([k]) => k === p.d) ? p.d : "", istek = 0, kapali = false;
-    sec.innerHTML = `<div class="bas"><div><h1>Üretim</h1><p>Onaylanan işler firmalarda ne durumda, hangisi geride ve ne yapman gerekiyor.</p></div></div>
-      <div class="sp-u-liste-kap"><div data-u-b="suzgec"></div><div class="sp-u-projeler" data-u-b="liste" aria-busy="true"><div class="kart">${S.iskelet(5)}</div></div></div>`;
+    sec.innerHTML = `<div class="bas"><div><h1>Üretim</h1><p>Teslim tarihlerini ve üretim ilerlemesini karşılaştırın. Gönderimler, sorunlar ve rota için bir firma seçin.</p></div></div>
+      <div class="sp-u-liste-kap"><div class="kart filtre"><div class="ara-kutu">${ik("ara")}<input type="search" class="g" id="is-ara" aria-label="Üretimde ara" placeholder="Proje, kod, firma veya kalem ara…"></div>
+        <select id="is-sira" class="g" aria-label="Üretim sıralaması"><option value="">Öncelik sırası</option><option value="teslim">En yakın teslim</option><option value="oran">En az ilerleyen</option><option value="ad">Proje adı</option></select>
+        <div data-u-b="suzgec"></div></div><div class="sp-u-projeler" data-u-b="liste" aria-busy="true"><div class="kart">${S.iskelet(5)}</div></div></div>`;
     const suzgec = $('[data-u-b="suzgec"]', sec), kap = $('[data-u-b="liste"]', sec);
+    const ara=$("#is-ara",sec), sira=$("#is-sira",sec);
+    ara.oninput=sira.onchange=()=>{if(R) ciz();};
     function ciz() {
       const l = R.projeler || [], say = { geciken: 0, riskli: 0, yolunda: 0, biten: 0, hepsi: l.length };
       l.forEach(P => { say[kume(P)]++; });
@@ -498,7 +528,12 @@
         return;
       }
       yaz(suzgec, `<div class="f-cipler" role="group" aria-label="Duruma göre süz">${SUZGEC.map(([k, ad]) => `<button type="button" class="f-cip${k === secim ? " on" : k === "geciken" && say[k] ? " kirmizi" : ""}" aria-pressed="${k === secim}" data-sp-u="suzgec" data-sp-u-no="${k}">${ad}<em>${sayi(say[k])}</em></button>`).join("")}</div>`);
-      const g = secim === "hepsi" ? l : l.filter(P => kume(P) === secim);
+      const q=ara.value.trim().toLocaleLowerCase("tr");
+      const g=l.filter(P=>(secim==="hepsi" || kume(P)===secim) && (!q || [P.baslik,P.kod,P.sahip_ad,...(P.paylar||[]).flatMap(x=>[x.firma_ad,x.kalem_ad])].join(" ").toLocaleLowerCase("tr").includes(q)));
+      if (sira.value==="teslim") g.sort((a,b)=>(a.musteri_teslim||"9999").localeCompare(b.musteri_teslim||"9999"));
+      if (sira.value==="oran") g.sort((a,b)=>a.oran-b.oran);
+      if (sira.value==="ad") g.sort((a,b)=>a.baslik.localeCompare(b.baslik,"tr"));
+      if (q && !g.length) { yaz(kap, S.bos("Aramayla eşleşen iş yok","Aramayı veya durum filtresini değiştirin.","ara")); return; }
       yaz(kap, g.length ? g.map(projeKart).join("") : `<div class="kart">${S.bos(SUZGEC_BOS[secim], "Öteki işler için başka bir süzgeç seç.", "tik")}<div class="sp-p-orta"><button class="dug" type="button" data-sp-u="suzgec" data-sp-u-no="hepsi">Hepsini göster</button></div></div>`);
     }
     async function yukle() {
@@ -515,7 +550,7 @@
     }
     const projeBul = id => (R?.projeler || []).find(P => String(P.id) === String(id));
     const payAra = no => { for (const P of R?.projeler || []) { const x = (P.paylar || []).find(y => y.anahtar === no); if (x) return [P, x]; } return [null, null]; };
-    const ac = no => { const [P, x] = payAra(no); if (x) payAc(P.id, no, { veri: { proje: P, kayitlar: [], fotolar: [], yedekler: [], yazabilir: P.durum === "uretimde" }, degisti: yukle }); };
+    const ac = no => { const [P, x] = payAra(no); if (x) location.hash = projeAdres(P.id) + "&pay=" + encodeURIComponent(no); };
     sec.addEventListener("click", e => {
       const b = e.target.closest("[data-sp-u]");
       if (!b) { const s = satirBul(e.target); if (s && !String(getSelection() || "")) ac(s.dataset.uSatir); return; }
@@ -620,10 +655,11 @@
   }
 
   // ---------------- proje içi sekme ----------------
-  function sekme(kap, pid, { projeYenile } = {}) {
+  function sekme(kap, pid, { projeYenile, secilen } = {}) {
     let D = null, istek = 0, kapali = false, hepsi = false;
     kap.innerHTML = `<div class="sp-u-sekme">
       <section class="kart" data-u-b="ozet" aria-label="Üretim özeti" tabindex="-1">${S.iskelet(4)}</section>
+      <nav class="is-nav" aria-label="Üretim bölümleri" hidden></nav>
       <section class="kart" hidden><h2 class="sp-p-h2">Firmaların işleri</h2><div data-u-b="serit"></div></section>
       <section class="kart" hidden><h2 class="sp-p-h2">Gönderimler ve teslim alma</h2><div data-u-b="gon"></div></section>
       <section class="kart" hidden><h2 class="sp-p-h2">Kargo hareketleri</h2><div data-u-b="kargo"></div></section>
@@ -632,6 +668,15 @@
       <section class="kart" hidden><h2 class="sp-p-h2">Geçmiş</h2><div data-u-b="gecmis"></div></section></div>`;
     const K = kap.firstElementChild, B = ad => $(`[data-u-b="${ad}"]`, K);
     const bolum = (ad, html) => { const el = B(ad); el.parentElement.hidden = !html; yaz(el, html); };
+    const nav = K.querySelector(".is-nav");
+    const bolumler = [["serit","Firma işleri"],["gon","Gönderimler"],["kargo","Kargo hareketleri"],["yedek","Yedek firmalar"],["foto","Fotoğraflar"],["gecmis","Geçmiş"]];
+    let secili = "serit";
+    function bolumSec(kod) {
+      secili = kod;
+      bolumler.forEach(([ad]) => B(ad).parentElement.classList.toggle("is-gizli",ad!==kod));
+      $$("[data-bolum]",nav).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bolum===kod)));
+    }
+    nav.onclick = e => { const b=e.target.closest("[data-bolum]"); if(b) bolumSec(b.dataset.bolum); };
     function ozetHtml() {
       const P = D.proje, m = D.musteri || {}, yazar = D.yazabilir, d = [];
       const eski = m.ilk_teslim && m.teslim && m.ilk_teslim !== m.teslim ? `<s>${esc(S.tarih(m.ilk_teslim))}</s> ` : "";
@@ -660,6 +705,11 @@
       bolum("yedek", y.length ? `<div class="sp-u-yedekler">${acik.map(x => yedekKart(x, yazar)).join("")}${eski.length ? `<details class="sp-p-ac" data-u-ac="eski-yedek"><summary>Kapanan çağrılar (${sayi(eski.length)})</summary><div class="sp-u-yedekler">${eski.map(x => yedekKart(x, false)).join("")}</div></details>` : ""}</div>` : "");
       bolum("foto", (D.fotolar || []).length ? fotoHtml(D.fotolar, { yazar, firma: true }) : '<p class="kucuk sp-u-yok">Henüz fotoğraf yok. Firmalar portaldan ekler; sen de bir firmanın satırına basıp ekleyebilirsin.</p>');
       bolum("gecmis", kayitHtml(D.kayitlar || [], { firma: true, hepsi }));
+      const bekleyen = sv.flatMap(s=>s.sorunlar||[]).filter(t=>t.durum==="acik").length;
+      const gorunen = bolumler.filter(([ad])=>!B(ad).parentElement.hidden);
+      nav.hidden=false;
+      yaz(nav,gorunen.map(([ad,baslik])=>`<button type="button" data-bolum="${ad}">${baslik}${ad==="gon" && bekleyen ? `<span class="cip amber">${bekleyen} açık sorun</span>` : ""}${ad==="yedek" && acik.length ? " · "+acik.length : ""}</button>`).join(""));
+      bolumSec(gorunen.some(([ad])=>ad===secili) ? secili : "serit");
     }
     const odakYerine = () => { if (!modal.open && (document.activeElement === document.body || !document.activeElement)) B("ozet").focus({ preventScroll: true }); };
     const uygula = r => { istek++; if (r?.proje) D = r; ciz(); odakYerine(); projeYenile?.(); };
@@ -668,14 +718,29 @@
       try {
         const r = await api(pyol(pid, "/uretim"));
         if (n !== istek || kapali) return;
-        D = r; ciz();
+        D = r; ciz(); if (secilen) { ac(secilen); secilen = null; }
       } catch (e) {
         if (n !== istek || kapali) return;
         if (!D) yaz(B("ozet"), `${S.bos("Üretim bilgisi alınamadı", e.message, "uyari")}<div class="sp-p-orta"><button class="dug" type="button" data-sp-u="tekrar">${ik("yenile")} Tekrar dene</button></div>`);
       }
     }
     const yedekBul = id => (D?.yedekler || []).find(y => String(y.id) === String(id));
-    const ac = no => payAc(pid, no, { veri: D, degisti: uygula });
+    const alan = document.createElement("div");
+    kap.append(alan);
+    let birakIs;
+    const geri = () => {
+      bolumSec("serit");
+      birakIs?.(); alan.replaceChildren(); K.hidden = false; yenile();
+      hashYaz("projeler", {id:pid,s:"uretim"});
+      B("serit").scrollIntoView({block:"center"});
+    };
+    const ac = no => {
+      if (!payBul(D,no)) return;
+      K.hidden = true;
+      hashYaz("projeler", {id:pid,s:"uretim",pay:no});
+      birakIs = payAc(pid,no,{veri:D,degisti:uygula,alan,geri});
+      alan.scrollIntoView({block:"start"});
+    };
     async function yedekKapat(Y, dug) {
       if (!await S.onay({ baslik: "Yedek çağrısı kapatılsın mı?", metin: `${Y.kalan > 0 ? `Açıkta kalan ${miktar(Y.kalan, Y.birim)} ${Y.kaynak_firma} firmasında kalır. ` : ""}Cevap bekleyen firmalara çağrının kapandığı bildirilir.`, evet: "Çağrıyı kapat", tehlike: true })) return;
       await window.SP.islem(dug, async () => { const r = await post(`/api/panel/yedek/${encodeURIComponent(Y.id)}/kapat`); tost("Yedek çağrısı kapatıldı."); uygula(r); });
@@ -703,7 +768,7 @@
       else if (ad === "sv") gonderimTik(no, b, D?.sevkiyatlar || [], uygula);
       else if (ad === "pay") ac(no);
       else if (ad === "yedek" && p) yedekAc(p.davet_id, p.kalem_id, { bitince: uygula });
-      else if (ad === "yedek-git") { const el = document.getElementById(`sp-u-y-${no}`); el?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); el?.focus({ preventScroll: true }); }
+      else if (ad === "yedek-git") { bolumSec("yedek"); const el = document.getElementById(`sp-u-y-${no}`); el?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); el?.focus({ preventScroll: true }); }
       else if (ad === "tarih-kabul" && p) tarihKabul(p, b, uygula);
       else if (ad === "teslim-tarihi") teslimAc({ ...D.proje, musteri_teslim: D.musteri?.teslim || D.proje.musteri_teslim }, uygula);
       else if (ad === "tamamla") tamamla(D.proje, b, () => { yenile(); projeYenile?.(); });
@@ -718,7 +783,7 @@
     const gec = gecikmeli(yenile, 400);
     const birak = dinle((tur, v) => { if (!kapali && geldiMi(tur, v, pid)) gec(); });
     yenile();
-    return { yenile: gec, kapat() { kapali = true; gec.iptal(); birak(); } };
+    return { yenile: gec, kapat() { kapali = true; birakIs?.(); gec.iptal(); birak(); } };
   }
 
   // ---------------- yedek penceresi ----------------

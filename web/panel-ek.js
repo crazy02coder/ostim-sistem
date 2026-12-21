@@ -35,6 +35,7 @@
           <input class="g" name="aciklama" placeholder="Açıklama (havale, fatura no…)" maxlength="300" aria-label="Açıklama">
           <button class="dug ana kucuk" type="submit">Ödemeyi kaydet</button></form>` : '<p class="kucuk">Müşteri teklifi onaylayınca ödeme kaydı açılır.</p>'}`;
       const f = $("[data-ek-odeme-form]", el);
+      f?.addEventListener("input",()=>{ f.dataset.degisti="1"; });
       if (f) {
         f.tur.onchange = () => { f.davet_id.hidden = f.tur.value !== "firma"; };
         f.onsubmit = async e => {
@@ -77,13 +78,13 @@
 
   // ---------------- sayfa: ödemeler ----------------
   async function odemeler(sec) {
-    sec.innerHTML = `<div class="bas"><div><h1>Ödemeler</h1><p>Onaylanan işlerde müşteriden alınacak, firmalara ödenecek ve OSTİM'e kalan. Müşteri havaleyi bildirince projenin özet sekmesinden onaylanır; ödemeler oradan elle de işlenir.</p></div></div><div id="ek-o">${isk(5)}</div>`;
+    sec.innerHTML = `<div class="bas"><div><h1>Ödemeler</h1><p>Onaylanan işlerde müşteriden alınacak, firmalara ödenecek ve OSTİM'e kalan. Müşteri havaleyi bildirince projenin Ödemeler sekmesinden onaylanır; ödemeler oradan elle de işlenir.</p></div></div><div id="ek-o">${isk(5)}</div>`;
     const d = await api("/api/panel/odemeler");
     const t = d.toplam;
     $("#ek-o", sec).innerHTML = `<div class="ek-kutular">${kutu("Müşterilerden alınacak", tl(t.alinacak))}${kutu("Alınan", tl(t.alinan), "yesil")}${kutu("Müşteri borcu", tl(t.alinacak - t.alinan), "amber")}
         ${kutu("Firmalara düşen", tl(t.firma_borc))}${kutu("Firmalara ödenen", tl(t.firma_odenen), "yesil")}${kutu("Firmalara borç", tl(t.firma_borc - t.firma_odenen), "amber")}${kutu("OSTİM payı", tl(t.ostim_pay), "koyu")}${kutu("Kasada", tl(t.kasada))}</div>
       <div class="kart">${d.projeler.length ? `<div class="tablo-kap"><table class="tablo"><thead><tr><th>Proje</th><th>Müşteri ödedi mi</th><th>Firmalara ödendi mi</th><th>OSTİM payı</th></tr></thead><tbody>
-        ${d.projeler.map(o => `<tr class="tik" data-git="projeler?id=${o.proje_id}"><td><b>${esc(o.kod || "")}</b><div class="kucuk">${esc(o.baslik)}</div>${o.bekleyen_bildirim ? `<span class="cip kirmizi">${o.bekleyen_bildirim} ödeme bildirimi onay bekliyor</span>` : ""}</td>
+        ${d.projeler.map(o => `<tr class="tik" data-git="projeler?id=${o.proje_id}&amp;s=odeme"><td><b>${esc(o.kod || "")}</b><div class="kucuk">${esc(o.baslik)}</div>${o.bekleyen_bildirim ? `<span class="cip kirmizi">${o.bekleyen_bildirim} ödeme bildirimi onay bekliyor</span>` : ""}</td>
           <td>${o.musteri.kalan > 0.009 ? `<span class="cip amber">${tl(o.musteri.kalan, o.para_birimi)} bekliyor</span>` : '<span class="cip yesil">Ödedi</span>'}<div class="kucuk">${tl(o.musteri.alinan, o.para_birimi)} / ${tl(o.musteri.alinacak, o.para_birimi)}</div></td>
           <td>${o.firma_kalan > 0.009 ? `<span class="cip amber">${tl(o.firma_kalan, o.para_birimi)} borç</span>` : '<span class="cip yesil">Ödendi</span>'}<div class="kucuk">${tl(o.firma_odenen, o.para_birimi)} / ${tl(o.firma_borc, o.para_birimi)}</div></td>
           <td><b>${tl(o.ostim_pay, o.para_birimi)}</b></td></tr>`).join("")}</tbody></table></div>` : bosDurum("Onaylanan iş yok.", "Müşteri teklifi onaylayınca burada görünür.")}</div>`;

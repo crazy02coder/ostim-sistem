@@ -255,18 +255,18 @@ GORUNUM.genel = async sec => {
   const d = await api("/api/panel/genel");
   GENEL = d; rozetler(d);
   const H = d.ilan.haftalik, top = H.map(h => h.konkordato + h.iflas + h.diger), mx = Math.max(1, ...top);
-  const egri = (() => { const w = 96, h = 34, n = top.length - 1, k = Math.max(1, ...top);
+  const egri = (() => { const w = 96, h = 34, n = Math.max(1,top.length - 1), k = Math.max(1, ...top);
     const nok = top.map((v, i) => [i / n * w, h - v / k * h]);
     const yol = nok.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("");
     return `<svg class="cizgi" viewBox="0 0 96 34" aria-hidden="true"><path class="alan" d="${yol}L96,34L0,34Z"/><path d="${yol}"/></svg>`; })();
   const iller = d.ilan.iller, imx = Math.max(1, ...iller.map(x => x.n));
   const kmx = Math.max(1, ...d.kumeler.map(k => k.firma_sayisi));
   sec.innerHTML = `
-  <div class="bas"><div><h1>Genel bakış</h1><p>OSTİM tedarik zincirinin bugünkü durumu. Son ilan verisi ${esc(fmt.once(d.ilan.son_alim))} alındı.</p></div>
-    <div class="bas-dug"><button class="dug" data-palet>${ik("ara")} Firma ara</button>${BEN.admin ? `<button class="dug ana" data-is="radar">${ik("oynat")} Radarı şimdi çalıştır</button>` : ""}</div></div>
+  <div class="bas genel-bas"><div><h1>Tedarik zinciri</h1><p>OSTİM tedarik zincirinin bugünkü durumu. ${d.ilan.son_alim ? "Son güncelleme " + esc(fmt.once(d.ilan.son_alim)) : "İlk veri bekleniyor."}</p></div>
+    <div class="bas-dug">${BEN.admin ? `<button class="dug ana" data-is="radar">${ik("oynat")} Radarı şimdi çalıştır</button>` : ""}</div></div>
   <div class="izgara i4">
     <div class="kart kpi egik gir" style="--i:0"><div class="e">${ik("radar")} Takipteki ilan</div><div class="s" data-say="${d.ilan.toplam}">0</div><div class="a">${fmt.sayi(d.ilan.son7)} tanesi son 7 günde</div>${egri}</div>
-    <div class="kart kpi vurgu egik gir" style="--i:1;cursor:pointer" data-git="#radar?eslesen=1" role="button" tabindex="0"><div class="e">${ik("uyari")} OSTİM'e dokunan ilan</div><div class="s" data-say="${d.firma.riskli}">0</div><div class="a">İlanı çıkan OSTİM firması</div></div>
+    <div class="kart kpi vurgu egik gir" style="--i:1;cursor:pointer" data-git="#radar?eslesen=1" role="button" tabindex="0"><div class="e">${ik("uyari")} Riskli firma</div><div class="s" data-say="${d.firma.riskli}">0</div><div class="a">İlanı çıkan OSTİM firması</div></div>
     <div class="kart kpi egik gir" style="--i:2"><div class="e">${ik("firma")} Firma</div><div class="s" data-say="${d.firma.tekil}">0</div><div class="a">${fmt.sayi(d.firma.kume_uyesi)} küme üyesi, ${fmt.sayi(d.firma.rehber)} rehber kaydı</div></div>
     <div class="kart kpi egik gir" style="--i:3"><div class="e">${ik("belge")} Profili çıkan</div><div class="s" data-say="${d.firma.kunye}">0</div><div class="a">${fmt.sayi(d.firma.web)} firma sitesi okundu${d.firma.site_kapali ? `, ${fmt.sayi(d.firma.site_kapali)} site kapalı` : ""}</div></div>
   </div>
@@ -274,9 +274,9 @@ GORUNUM.genel = async sec => {
     <div class="kart gir" style="--i:4">
       <div class="kart-bas"><h2>Zincir nabzı</h2><div class="lejant"><span><i style="background:var(--amber-c)"></i>Konkordato</span><span><i style="background:var(--kirmizi)"></i>İflas</span><span><i style="background:var(--sis-2)"></i>Diğer</span></div></div>
       <p class="kart-alt">Son 12 haftada yayımlanan konkordato ve iflas ilanları</p>
-      <div class="sutun-g">${H.map((h, i) => { const t = h.konkordato + h.iflas + h.diger, yuk = t / mx * 170;
+      <div class="sutun-g">${H.map((h, i) => { const t = h.konkordato + h.iflas + h.diger, yuk = t / mx * 145;
         const par = (n, s) => n ? `<b class="${s}" style="height:${n / Math.max(t, 1) * yuk}px"></b>` : "";
-        return `<div class="sutun" style="--i:${i}"><div class="ip">${esc(fmt.kisaGun(h.baslangic))} haftası: ${h.konkordato} konkordato, ${h.iflas} iflas${h.diger ? `, ${h.diger} diğer` : ""}</div><div class="yigin">${par(h.konkordato, "k")}${par(h.iflas, "i")}${par(h.diger, "d")}</div><span>${esc(fmt.kisaGun(h.baslangic))}</span></div>`; }).join("")}</div>
+        return `<div class="sutun" tabindex="0" style="--i:${i}"><div class="ip">${esc(fmt.kisaGun(h.baslangic))} haftası: ${h.konkordato} konkordato, ${h.iflas} iflas${h.diger ? `, ${h.diger} diğer` : ""}</div><strong class="sutun-deger">${fmt.sayi(t)}</strong><div class="yigin">${par(h.konkordato, "k")}${par(h.iflas, "i")}${par(h.diger, "d")}</div><span>${esc(fmt.kisaGun(h.baslangic))}</span></div>`; }).join("")}</div>
     </div>
     <div class="kart gir" style="--i:5"><div class="kart-bas"><h2>İllere göre</h2><a class="bagla" href="#radar">Radar</a></div><p class="kart-alt">İlanların dağıldığı ilk 8 il</p>
       <div class="cubuklar">${iller.map((x, i) => `<div class="cubuk tik" style="--i:${i}" data-git="#radar?il=${encodeURIComponent(x.il)}"><span>${esc(x.il)}</span><i style="width:${x.n / imx * 100}%"${x.il === "Ankara" ? "" : ' class="gri"'}></i><em>${x.n}</em></div>`).join("") || bosDurum("İlan yok.")}</div></div>
@@ -299,10 +299,17 @@ GORUNUM.genel = async sec => {
 };
 
 function logoK(f, buyuk = false) {
-  const u = guvenliUrl(f.logo);
-  return `<span class="logo-k"${buyuk ? ' style="width:54px;height:54px"' : ""}>${u ? `<img class="logo-img" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-harf="${esc(bastaHarf(f.ad))}">` : esc(bastaHarf(f.ad))}</span>`;
+  const kaynak=String(f.logo||"").trim();
+  const u = /(?:no[-_]?image|placeholder|default[-_]?logo|resim[-_]?yok|logo[-_]?yok|no[-_]?logo|gorsel[-_]?yok)/i.test(kaynak) ? "" : guvenliUrl(kaynak);
+  const yedek = f.anahtar && u ? gorselUrl(f.anahtar,-1,true) : "";
+  return `<span class="logo-k"${buyuk ? ' style="width:54px;height:54px"' : ""}>${u ? `<img class="logo-img" data-yedek="${esc(yedek)}" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-harf="${esc(bastaHarf(f.ad))}">` : esc(bastaHarf(f.ad))}</span>`;
 }
-document.addEventListener("error", e => { const t = e.target; if (t.tagName === "IMG" && t.classList.contains("logo-img")) t.replaceWith(document.createTextNode(t.dataset.harf || "")); }, true);
+document.addEventListener("error", e => {
+  const t=e.target;
+  if (t.tagName!=="IMG" || !t.classList.contains("logo-img")) return;
+  if(t.dataset.yedek) { const adres=t.dataset.yedek; delete t.dataset.yedek; t.src=adres; }
+  else t.replaceWith(document.createTextNode(t.dataset.harf||""));
+}, true);
 
 function rozetler(d) {
   const r = $("#say-radar"), k = $("#say-riskli");
@@ -316,16 +323,16 @@ GORUNUM.radar = async (sec, p) => {
   const st = { il: p.il ?? "", kategori: p.kategori ?? "", q: p.q ?? "", eslesen: p.eslesen === "1" };
   sec.innerHTML = `<div class="bas"><div><h1>Zincir radarı</h1><p id="r-alt">Konkordato ve iflas ilanları. Firma adı OSTİM kümeleri ya da rehberiyle eşleşirse işaretlenir.</p></div>
     <div class="bas-dug">${BEN.admin ? `<button class="dug" data-is="radar">${ik("yenile")} Şimdi güncelle</button>` : ""}</div></div>
-    <div id="r-risk"></div><div class="kart"><div class="filtre">
+    <div id="r-risk"></div><div class="radar-ozet" id="r-ozet" role="status"></div><div class="kart"><div class="filtre">
       <div class="ara-kutu">${ik("ara")}<input class="g" id="r-q" type="search" placeholder="Firma, sektör ya da mahkeme ara" value="${esc(st.q)}"></div>
-      <select class="g" id="r-il"><option value="">Tüm iller</option></select>
-      <select class="g" id="r-kat"><option value="">Tüm türler</option></select>
+      <select class="g" id="r-il" aria-label="İl"><option value="">Tüm iller</option></select>
+      <select class="g" id="r-kat" aria-label="İlan türü"><option value="">Tüm türler</option></select>
       <label class="anahtar"><input type="checkbox" id="r-es"${st.eslesen ? " checked" : ""}> Sadece OSTİM'e dokunanlar</label>
     </div><div class="tablo-kap"><table class="tablo"><thead><tr><th>Tarih</th><th>Firma</th><th>İlan</th><th>İl</th><th>Sektör</th><th>Mahkeme</th><th></th></tr></thead><tbody id="r-liste"><tr><td colspan="7">${isk(5)}</td></tr></tbody></table></div><div id="r-sayfa"></div></div>`;
   st.sayfa = +p.sayfa || 1;
   api("/api/panel/ilanlar?" + qs({ eslesen: 1, sayfa: 1, boyut: 10 })).then(d => {
     const kap = $("#r-risk", sec); if (!kap || !d.satirlar.length) return;
-    kap.innerHTML = `<div class="risk-bas">${ik("uyari")}<b>OSTİM'e dokunan son ilanlar</b><span class="kucuk">${fmt.sayi(d.toplam)} ilan bir OSTİM firmasıyla eşleşti. Karta bas, firmamız açılsın.</span></div>
+    kap.innerHTML = `<div class="risk-bas">${ik("uyari")}<b>OSTİM'e dokunan son ilanlar</b><span class="kucuk">${fmt.sayi(d.toplam)} ilan bir OSTİM firmasıyla eşleşti. Firma profilini görmek için kartı seçin.</span></div>
       <div class="risk-kartlar">${d.satirlar.slice(0, 6).map((r, i) => `<button class="risk-kart egik" style="--i:${i}" data-firma="${esc(r.anahtar)}">${logoK({ ad: r.firma_ad || r.baslik, logo: r.logo })}<span><b>${esc(r.firma_ad || r.baslik)}</b><small>${esc(r.tur || TUR_AD[r.kategori] || "İlan")}, ${esc(fmt.gun(r.tarih))}</small></span></button>`).join("")}</div>`;
   }).catch(() => {});
   RADAR_OZET = RADAR_OZET || await api("/api/panel/ozet");
@@ -340,6 +347,7 @@ GORUNUM.radar = async (sec, p) => {
     const rows = d.satirlar; st.sayfa = d.sayfa;
     const tb = $("#r-liste", sec);
     if (!tb) return;
+    $("#r-ozet",sec).innerHTML=`<strong>${fmt.sayi(d.toplam)} ilan</strong><span>${esc(st.il||"Tüm iller")}</span><span>${esc(TUR_AD[st.kategori]||st.kategori||"Tüm türler")}</span>${st.eslesen ? "<span>OSTİM ile eşleşenler</span>" : ""}<a class="bagla" href="#radar">Filtreleri sıfırla</a>`;
     tb.innerHTML = rows.length ? rows.map((r, i) => `<tr class="gir" style="--i:${i}" ${r.anahtar ? `data-firma="${esc(r.anahtar)}"` : `data-ilan="${esc(r.url)}" data-baslik="${esc(r.baslik)}"`}>
       <td class="kucuk" style="white-space:nowrap">${esc(fmt.gun(r.tarih))}</td>
       <td><div class="ad">${esc(r.baslik)}</div><div class="cipler" style="margin-top:4px">${r.kumeler.map(k => `<button class="cip kirmizi" data-firma="${esc(r.anahtar)}" data-sekme="zincir">${esc(kumeAd(k))} kümesi</button>`).join("")}${r.anahtar && !r.kumeler.length ? `<button class="cip amber" data-firma="${esc(r.anahtar)}" data-sekme="zincir">OSTİM rehberinde</button>` : ""}${r.dosya_no ? `<span class="kucuk">${esc(r.dosya_no)}</span>` : ""}</div></td>
@@ -361,38 +369,42 @@ GORUNUM.radar = async (sec, p) => {
 GORUNUM.firmalar = async (sec, p) => {
   const st = { q: p.q || "", kume: p.kume || "", sektor: p.sektor || "", sertifika: p.sertifika || "", durum: p.durum || "", sirala: p.sirala || "ad", sayfa: 1 };
   sec.innerHTML = `<div class="bas"><div><h1>Firma rehberi</h1><p id="f-alt">Küme üyeleri, OSTİM firma rehberi, künye ve web sitesi bilgileri tek listede.</p></div></div>
-  <div class="kart f-bar"><div class="filtre" style="margin:0"><div class="ara-kutu">${ik("ara")}<input class="g" id="f-q" type="search" placeholder="Firma adı, faaliyet alanı ya da sektör" value="${esc(st.q)}"></div>
+  <div class="kart f-bar"><div class="filtre" style="margin:0"><div class="ara-kutu">${ik("ara")}<input class="g" id="f-q" type="search" aria-label="Firma adı, faaliyet alanı ya da sektör" placeholder="Firma adı, faaliyet alanı ya da sektör" value="${esc(st.q)}"></div>
       <select class="g" id="f-sek" aria-label="Sektör"><option value="">Tüm sektörler</option></select>
       <select class="g" id="f-ser" aria-label="Sertifika"><option value="">Tüm sertifikalar</option></select>
-      <select class="g" id="f-sira" aria-label="Sıralama"><option value="ad">Ada göre</option><option value="kume">Küme üyeliğine göre</option><option value="risk">Riske göre</option><option value="sertifika">Sertifikaya göre</option></select></div>
+      <select class="g" id="f-sira" aria-label="Sıralama"><option value="ad">Ad · A → Z</option><option value="ters">Ad · Z → A</option><option value="alan">En çok faaliyet alanı</option><option value="kume">Küme üyeliğine göre</option><option value="risk">Riske göre</option><option value="sertifika">Sertifikaya göre</option></select></div>
     <div id="f-yuz"></div></div>
   <div class="f-ust"><p class="kucuk" id="f-say" style="margin:0"></p><div id="f-etkin" class="cipler"></div></div>
   <div class="firma-izgara" id="f-liste"></div><div class="daha" id="f-daha"></div>`;
   $("#f-sira", sec).value = st.sirala;
-  let sektorAra = "";
+  let istekNo = 0;
   const yuzCiz = y => {
     const kumeler = Object.entries(y.kume).sort((a, b) => b[1] - a[1]);
     const dur = [["riskli", "İlanı çıkan", "uyari"], ["kopru", "Birden çok kümede", "kopru"], ["profil", "Web profili var", "web"], ["site-kapali", "Sitesi kapalı", "kapat"], ["kunyesiz", "Künyesi okunmamış", "belge"]];
-    $("#f-yuz", sec).innerHTML = `<div class="f-satir"><span class="f-et">Küme</span><div class="f-cipler">
-        <button class="f-cip ${!st.kume ? "on" : ""}" data-k="">Hepsi</button>${kumeler.map(([k, n]) => `<button class="f-cip ${st.kume === k ? "on" : ""}" data-k="${esc(k)}">${k !== "yok" ? ik(KUME_IKON[k] || "kume") : ""}${esc(k === "yok" ? "Küme dışı" : kumeAd(k))}<em>${fmt.sayi(n)}</em></button>`).join("")}</div></div>
-      <div class="f-satir"><span class="f-et">Durum</span><div class="f-cipler">
-        <button class="f-cip ${!st.durum ? "on" : ""}" data-d="">Hepsi</button>${dur.map(([k, ad, i]) => `<button class="f-cip ${st.durum === k ? "on" : ""}${k === "riskli" ? " kirmizi" : ""}" data-d="${k}">${ik(i)}${ad}<em>${fmt.sayi(y.durum[k] || 0)}</em></button>`).join("")}</div></div>`;
+    $("#f-yuz", sec).innerHTML = `<select class="g" aria-label="Küme" data-filtre="kume"><option value="">Tüm kümeler</option>${kumeler.map(([k,n])=>`<option value="${esc(k)}">${esc(k==="yok"?"Küme dışı":kumeAd(k))} (${fmt.sayi(n)})</option>`).join("")}</select>
+      <select class="g" aria-label="Firma durumu" data-filtre="durum"><option value="">Tüm durumlar</option>${dur.map(([k,ad])=>`<option value="${k}">${ad} (${fmt.sayi(y.durum[k]||0)})</option>`).join("")}</select>
+      <a class="dug" href="#firmalar">Temizle</a>`;
+    $$("[data-filtre]",sec).forEach(el => {
+      el.value = st[el.dataset.filtre];
+      el.onchange = () => { st[el.dataset.filtre] = el.value; st.sayfa=1; yukle(); };
+    });
     const sek = $("#f-sek", sec), ser = $("#f-ser", sec);
     sek.innerHTML = `<option value="">Tüm sektörler</option>` + (st.sektor && !y.sektor.some(x => x.ad === st.sektor) ? `<option>${esc(st.sektor)}</option>` : "") + y.sektor.map(x => `<option value="${esc(x.ad)}">${esc(x.ad)} (${fmt.sayi(x.n)})</option>`).join("");
     ser.innerHTML = `<option value="">Tüm sertifikalar</option>` + y.sertifika.map(x => `<option value="${esc(x.ad)}">${esc(x.ad)} (${fmt.sayi(x.n)})</option>`).join("");
     sek.value = st.sektor; ser.value = st.sertifika;
-    const et = [st.sektor && ["sektor", st.sektor], st.sertifika && ["sertifika", st.sertifika]].filter(Boolean);
+    const et = [st.kume && ["kume",st.kume==="yok"?"Küme dışı":kumeAd(st.kume)], st.durum && ["durum",dur.find(x=>x[0]===st.durum)?.[1] || st.durum],st.sektor && ["sektor", st.sektor], st.sertifika && ["sertifika", st.sertifika]].filter(Boolean);
     $("#f-etkin", sec).innerHTML = et.map(([k, v]) => `<button class="cip koyu" data-sil="${k}">${esc(v)} ${ik("kapat")}</button>`).join("");
   };
-  const kartlar = (l, bas) => l.map((f, i) => `<button class="fk egik gir${f.risk ? " riskli" : ""}" style="--i:${i - bas}" data-firma="${esc(f.anahtar)}">
+  const kartlar = (l, bas) => l.map((f, i) => `<button class="fk egik gir${f.risk ? " riskli" : ""}" title="${esc(f.ad)}" style="--i:${Math.min(i,6)}" data-firma="${esc(f.anahtar)}">
       <div class="fk-ust">${logoK(f)}<div style="min-width:0"><div class="ad">${esc(f.ad)}</div><div class="kucuk">${esc(f.sektorler[0] || (f.alan_sayi ? f.alan_sayi + " faaliyet alanı" : f.rehberde ? "OSTİM rehberi" : ""))}</div></div></div>
-      <div class="cipler">${f.kumeler.map(k => `<span class="cip ${f.risk ? "kirmizi" : "koyu"}">${esc(kumeAd(k))}</span>`).join("")}${f.risk ? `<span class="cip kirmizi">${ik("uyari")} ilan</span>` : ""}${f.sertifikalar.slice(0, 3).map(s => `<span class="rozet">${ik("sertifika")}${esc(s)}</span>`).join("")}</div>
+      <div class="cipler">${f.kumeler.map(k => `<span class="uye-logo" title="${esc(kumeAd(k))}">${kumeLogo(k)}</span>`).join("")}${f.risk ? `<span class="cip kirmizi">${ik("uyari")} ilan</span>` : ""}${f.sertifikalar.slice(0, 1).map(s => `<span class="rozet">${ik("sertifika")}${esc(s)}</span>`).join("")}</div>
       <div class="fk-alt">${f.telefon ? `<span title="${esc(f.telefon)}">${ik("telefon")}</span>` : ""}${f.eposta ? `<span title="${esc(f.eposta)}">${ik("eposta")}</span>` : ""}${f.web ? `<span title="${esc(f.web)}">${ik("web")}</span>` : ""}${f.web_durum && SITE_KAPALI.includes(f.web_durum) ? `<span class="cip kirmizi">site kapalı</span>` : f.web_durum === "ok" ? '<span class="cip yesil">web profili</span>' : ""}</div></button>`).join("");
   const yukle = async (ekle = false) => {
+    const istek = ++istekNo;
     ekle = false;
     { hashYaz("firmalar", { q: st.q, kume: st.kume, sektor: st.sektor, sertifika: st.sertifika, durum: st.durum, sirala: st.sirala === "ad" ? "" : st.sirala }); $("#f-liste", sec).innerHTML = Array.from({ length: 6 }, () => `<div class="kart">${isk(3)}</div>`).join(""); }
     const d = await api("/api/panel/firmalar?" + qs({ ...st, boyut: 24 }));
-    if (!$("#f-liste", sec)) return;
+    if (istek !== istekNo || !$("#f-liste", sec)) return;
     yuzCiz(d.yuzler);
     $("#f-say", sec).textContent = `${fmt.sayi(d.toplam)} firma`;
     const bas = (d.sayfa - 1) * d.boyut;
@@ -402,9 +414,7 @@ GORUNUM.firmalar = async (sec, p) => {
   };
   sec.addEventListener("click", e => {
     const b = e.target.closest("#f-yuz button, #f-etkin button"); if (!b) return;
-    if ("k" in b.dataset) st.kume = b.dataset.k;
-    else if ("d" in b.dataset) st.durum = b.dataset.d;
-    else if (b.dataset.sil) st[b.dataset.sil] = "";
+    if (b.dataset.sil) st[b.dataset.sil] = "";
     else return;
     st.sayfa = 1; yukle();
   });
@@ -422,36 +432,41 @@ GORUNUM.kumeler = async (sec, p) => {
   const ks = await api("/api/panel/kumeler");
   if (!ks.length) { $("#k-kart", sec).innerHTML = `<div class="kart">${bosDurum("Küme verisi henüz çekilmedi.")}</div>`; return; }
   $("#k-alt", sec).textContent = `${ks.length} küme, ${fmt.sayi(ks.reduce((a, k) => a + k.firma_sayisi, 0))} üyelik. Son çekim ${fmt.once(Math.max(...ks.map(k => k.alindi)))}.`;
-  $("#k-kart", sec).innerHTML = ks.map((k, i) => `<button class="kk egik gir" style="--i:${i}" data-kod="${esc(k.kod)}">${kumeLogo(k.kod)}<b data-say="${k.firma_sayisi}">0</b><span class="kk-ad" data-kume-ac="${esc(k.kod)}" title="Küme hakkında">${KUME_KOD[k.kod] ? `<strong>${KUME_KOD[k.kod]}</strong> ` : ""}${esc(kumeAd(k.kod))}</span><small>${k.alan_sayisi ? k.alan_sayisi + " faaliyet alanı" : "Alan listesi yok"}${k.riskli ? `, <em class="kirmizi-y">${k.riskli} riskli</em>` : ""}</small></button>`).join("");
+  $("#k-kart", sec).innerHTML = ks.map((k, i) => `<button class="kk egik gir" style="--i:${i}" data-kod="${esc(k.kod)}">${kumeLogo(k.kod)}<b data-say="${k.firma_sayisi}">0</b><span class="kk-ad">${KUME_KOD[k.kod] ? `<strong>${KUME_KOD[k.kod]}</strong> ` : ""}${esc(kumeAd(k.kod))}</span><small>${k.alan_sayisi ? k.alan_sayisi + " faaliyet alanı" : "Alan listesi yok"}${k.riskli ? `, <em class="kirmizi-y">${k.riskli} riskli</em>` : ""}</small></button>`).join("");
   sayaclar(sec);
   let veri = null, alan = "", ara = "", ilkAlan = p.alan || "";
   const ciz = () => {
     const mx = Math.max(1, ...veri.dagilim.map(x => x.n));
     const qq = kucuk(ara);
-    const fl = veri.firmalar.filter(f => (!alan || f.alanlar.includes(alan)) && (!qq || kucuk(f.ad).includes(qq)));
+    const fl = alan ? veri.firmalar.filter(f => (!alan || f.alanlar.includes(alan)) && (!qq || kucuk(f.ad).includes(qq))) : [];
     const I = veri.istatistik || {};
     $("#k-detay", sec).innerHTML = `<div class="kart kume-bilgi gir">${kumeLogo(veri.kume.kod)}<div><h2><button type="button" class="kb-ad" data-kume-ac="${esc(veri.kume.kod)}">${esc(veri.kume.ad)}${KUME_KOD[veri.kume.kod] ? ` (${KUME_KOD[veri.kume.kod]})` : ""}</button></h2><p>${esc(veri.kume.bilgi || "")}</p>
       <div class="cipler">${[["uye", "üye"], ["alan", "faaliyet alanı"], ["kunye", "künyesi okundu"], ["profil", "web profili"], ["sertifikali", "sertifikalı"], ["kopru", "köprü firma"], ["riskli", "ilanı çıkan"]].map(([k, a]) => I[k] != null ? `<span class="cip ${k === "riskli" && I[k] ? "kirmizi" : ""}"><b>${fmt.sayi(I[k])}</b> ${a}</span>` : "").join("")}</div>
       ${!veri.dagilim.length && (veri.sektor || []).length ? `<p class="kucuk" style="margin-top:8px">Bu kümenin sitesinde faaliyet alanı listesi yok. Üyelerin OSTİM rehberindeki sektörleri: ${esc(veri.sektor.slice(0, 8).map(x => `${x.ad} (${x.n})`).join(", "))}.</p>` : ""}
       ${(veri.sertifika || []).length ? `<p class="kucuk" style="margin-top:4px">Sertifikalar: ${esc(veri.sertifika.map(x => `${x.ad} (${x.n})`).join(", "))}</p>` : ""}
       <button type="button" class="dug kucuk" style="margin-top:10px" data-kume-ac="${esc(veri.kume.kod)}">${ik("kume")} Küme hakkında</button></div></div>
-      <div class="izgara i-12">
-      <div class="kart"><h2>Faaliyet alanları</h2><p class="kart-alt">${veri.dagilim.length ? "Bir alana basınca üyeler süzülür" : "Bu kümenin sitesinde alan bilgisi yok"}</p>
-        <div class="cubuklar">${veri.dagilim.map((x, i) => `<div class="cubuk tik ${x.alan === alan ? "sec" : ""}" style="--i:${i}" data-alan="${esc(x.alan)}"><span title="${esc(x.alan)}">${esc(x.alan)}</span><i style="width:${x.n / mx * 100}%"></i><em>${x.n}</em></div>`).join("")}</div></div>
-      <div class="kart"><div class="kart-bas"><h2>${alan ? esc(alan) : "Üye firmalar"} <span class="kucuk">(${fl.length})</span></h2><a class="bagla" href="${esc(guvenliUrl(veri.kume.site))}" target="_blank" rel="noopener">Küme sitesi</a></div>
+      <div class="alan-detay">
+      <div class="kart"><h2>Faaliyet alanları</h2><p class="kart-alt">${veri.dagilim.length ? "Üyeleri görmek için bir alan seçin." : "Küme faaliyet listesi paylaşılmamış. Rehberdeki sektörlere göre inceleyin."}</p>
+        <div class="alanlar">${veri.dagilim.map(x => `<button class="alan-sec" aria-pressed="${x.alan===alan}" data-alan="${esc(x.alan)}"><span>${esc(x.alan)}</span><b>${x.n}</b><i style="width:${100*x.n/mx}%"></i></button>`).join("") || (veri.sektor||[]).map(x=>`<a class="dug" href="#firmalar?kume=${encodeURIComponent(veri.kume.kod)}&amp;sektor=${encodeURIComponent(x.ad)}">${esc(x.ad)} · ${x.n}</a>`).join("")}</div>
+        <a class="dug" href="#firmalar?kume=${encodeURIComponent(veri.kume.kod)}">Küme üyelerini rehberde aç</a></div>
+      <div class="kart" id="alan-uyeler" ${alan?"":"hidden"}><div class="kart-bas"><h2>${alan ? esc(alan) : "Üye firmalar"} <span class="kucuk">(${fl.length})</span></h2><a class="bagla" href="${esc(guvenliUrl(veri.kume.site))}" target="_blank" rel="noopener">Küme sitesi</a></div>
         <p class="kart-alt">${esc(veri.kume.ad)}</p>
         <div class="ara-kutu" style="margin-bottom:8px">${ik("ara")}<input class="g" id="k-ara" placeholder="Üyelerde ara" value="${esc(ara)}"></div>
         <ul class="liste" id="k-uye"></ul><div id="k-sayfa"></div></div></div>`;
     const uyeCiz = l => l.map((f, i) => `<li class="tik gir" style="--i:${i}" ${f.anahtar ? `data-firma="${esc(f.anahtar)}"` : `data-firma-url="${esc(f.url)}"`}>${logoK(f)}<div class="govde"><div class="ad">${esc(f.ad)}</div><div class="cipler" style="margin-top:3px">${f.alanlar.slice(0, 3).map(a => `<span class="cip">${esc(a)}</span>`).join("")}${f.alanlar.length > 3 ? `<span class="cip">+${f.alanlar.length - 3}</span>` : ""}</div></div><button class="dug kucuk" data-firma-url="${esc(f.url)}" data-sekme="zincir">${ik("kirik")} Düşerse?</button></li>`).join("") || `<li>${bosDurum("Eşleşen üye yok.")}</li>`;
-    yerelSayfa($("#k-sayfa", sec), fl, 12, (l) => { $("#k-uye", sec).innerHTML = uyeCiz(l); });
+    if (alan) yerelSayfa($("#k-sayfa", sec), fl, 12, (l) => { $("#k-uye", sec).innerHTML = uyeCiz(l); });
     $("#k-ara", sec).oninput = e => { ara = e.target.value; const pos = e.target.selectionStart; ciz(); const yeni = $("#k-ara", sec); yeni.focus(); yeni.setSelectionRange(pos, pos); };
-    $$(".cubuk[data-alan]", sec).forEach(b => b.onclick = () => { alan = alan === b.dataset.alan ? "" : b.dataset.alan; ciz(); });
+    $$(".alan-sec", sec).forEach(b => b.onclick = () => { alan = alan === b.dataset.alan ? "" : b.dataset.alan; ara=""; hashYaz("kumeler",{k:veri.kume.kod,alan}); ciz(); if(alan) $("#alan-uyeler",sec).scrollIntoView({block:"start"}); });
   };
+  let secimNo=0;
   const sec_ = async kod => {
+    const sira=++secimNo;
     $$(".kk", sec).forEach(b => b.classList.toggle("on", b.dataset.kod === kod));
     hashYaz("kumeler", { k: kod });
     $("#k-detay", sec).innerHTML = `<div class="kart">${isk(6)}</div>`;
-    veri = await api("/api/panel/kume?kod=" + encodeURIComponent(kod));
+    const detay = await api("/api/panel/kume?kod=" + encodeURIComponent(kod));
+    if (sira!==secimNo) return;
+    veri=detay;
     alan = ilkAlan && veri.dagilim.some(x => x.alan === ilkAlan) ? ilkAlan : ""; ilkAlan = ""; ara = ""; ciz();
   };
   $("#k-kart", sec).onclick = e => { const b = e.target.closest(".kk"); if (b) sec_(b.dataset.kod); };
@@ -962,7 +977,7 @@ GORUNUM.hesap = async sec => {
 
 // ---------------- firma kartı (çekmece) ----------------
 let FIRMA = null, FIRMA_SEKME = "ozet", ONCEKI_ODAK = null;
-const SEKMELER = [["ozet", "Özet"], ["zincir", "Zincir etkisi"], ["web", "Web profili"], ["kariyer", "İlanlar ve ekip"], ["radar", "Radar"], ["kaynak", "Kaynaklar"]];
+const SEKMELER = [["ozet", "Özet"], ["zincir", "Zincir etkisi"], ["web", "Web profili"], ["ulasim","İletişim ve ulaşım"], ["kariyer", "İlanlar ve ekip"], ["radar", "Radar"], ["kaynak", "Kaynaklar"]];
 async function firmaAc(kimlik, sekme = "ozet") {
   const c = $("#cekmece");
   if (c.hidden) ONCEKI_ODAK = document.activeElement;
@@ -995,18 +1010,19 @@ function cekmeceCiz(sekme, sessiz = false) {
           <div class="c-baslik"><h2 id="c-ad">${esc(f.ad)}</h2>
             <div class="cipler">${kumeCip}${f.kaynaklar.some(k => k.tur === "rehber") ? '<span class="cip">OSTİM rehberi</span>' : ""}${f.risk.length ? `<span class="cip kirmizi">${ik("uyari")} ${f.risk.length} ilan</span>` : ""}${f.web_durum && SITE_KAPALI.includes(f.web_durum) ? '<span class="cip kirmizi">sitesi kapalı</span>' : ""}</div>
             <div class="c-canli" id="c-canli" role="status"${okunuyor ? "" : " hidden"}><span class="donen"></span><span id="c-canli-m">${esc(okunuyor ? OKUMA.metin : "")}</span></div>
-            <div class="c-eylem"><a class="dug ana" href="/api/panel/firma/pdf?anahtar=${encodeURIComponent(f.anahtar)}" target="_blank" rel="noopener">${ik("pdf")} PDF rapor</a>
+            <details class="firma-islem"><summary>İşlemler ▾</summary><div class="c-eylem"><a class="dug ana" href="/api/panel/firma/pdf?anahtar=${encodeURIComponent(f.anahtar)}" target="_blank" rel="noopener">${ik("pdf")} PDF rapor</a>
               ${site ? `<a class="dug cam" href="${esc(site)}" target="_blank" rel="noopener">${ik("web")} Web sitesi</a>` : ""}
               <button class="dug cam" id="c-yenile">${ik("yenile")} Profili şimdi oku</button>
               ${BEN?.admin && window.SP ? `<button class="dug cam" id="c-hesap">${ik("anahtar")} Panel hesabı</button>` : ""}
               ${BEN?.admin && window.CVH ? `<button class="dug cam" id="c-cv">${ik("kullanici")} CV bul</button>` : ""}
               ${window.SPK ? `<button class="dug cam" id="c-kapasite">${ik("gosterge")} Kapasite</button>` : ""}
-              ${kumeUrl ? `<a class="dug cam" href="${esc(kumeUrl)}" target="_blank" rel="noopener">${ik("dis")} Kaynak sayfa</a>` : ""}</div></div></div>
+              ${kumeUrl ? `<a class="dug cam" href="${esc(kumeUrl)}" target="_blank" rel="noopener">${ik("dis")} Kaynak sayfa</a>` : ""}</div></details></div></div>
         ${res.length ? `<div class="c-slider" id="c-slider"></div>` : ""}
       </div>
-      <div class="sekmeler" role="tablist">${SEKMELER.map(([k, a]) => `<button role="tab" data-sekme-git="${k}" aria-selected="${k === sekme}" class="${k === sekme ? "on" : ""}">${a}${k === "radar" && f.risk.length ? ` <span class="say kirmizi" style="font-size:11px">${f.risk.length}</span>` : ""}</button>`).join("")}<span class="cizgi-s"></span></div></div>
+      <div class="sekmeler" role="tablist">${SEKMELER.filter(([k])=>k!=="radar" || f.risk.length).map(([k, a]) => `<button role="tab" data-sekme-git="${k}" aria-selected="${k === sekme}" class="${k === sekme ? "on" : ""}">${a}${k === "radar" && f.risk.length ? ` <span class="say kirmizi" style="font-size:11px">${f.risk.length}</span>` : ""}</button>`).join("")}<span class="cizgi-s"></span></div></div>
     <div class="c-govde" id="c-govde"></div>`;
   if (res.length) sliderKur($("#c-slider", c), f);
+  $(".firma-islem",c).addEventListener("click",e=>{if(e.target.closest("a,button")) $(".firma-islem",c).open=false;});
   sekmeGit(sekme, !sessiz);
   $("#c-yenile").onclick = () => sekmeGit("web").then(() => profilOku());
   const ch = $("#c-hesap"); if (ch) { ch.onclick = () => SP.firmaHesap(f); SP.firmaHesapDugme(ch, f); }
@@ -1015,7 +1031,7 @@ function cekmeceCiz(sekme, sessiz = false) {
   if (!sessiz) setTimeout(() => $("[data-ckapat]", c)?.focus({ preventScroll: true }), 50);
 }
 function sliderKur(kap, f) {
-  const res = f.resimler; let i = 0, zam = null, durdu = AZ_HAREKET;
+  const res = f.resimler; let i = 0, zam = null, durdu = true;
   kap.innerHTML = `<div class="sl-kare">${res.map((r, j) => `<figure class="sl-oge${j ? "" : " on"}"><img src="${gorselUrl(f.anahtar, r.i)}" alt="${esc(r.alt || f.ad + " görseli")}" loading="${j < 2 ? "eager" : "lazy"}" decoding="async"></figure>`).join("")}</div>
     ${res.length > 1 ? `<div class="sl-kontrol"><button class="sl-ok" data-sl="-1" aria-label="Önceki görsel">${ik("ok", "ters")}</button><span class="sl-say" aria-live="polite">1 / ${res.length}</span><button class="sl-ok" data-sl="1" aria-label="Sonraki görsel">${ik("ok")}</button><button class="sl-ok" data-sldur aria-label="Otomatik geçişi durdur" aria-pressed="${durdu}">${ik(durdu ? "oynat" : "dur2")}</button></div>` : ""}`;
   const figs = () => $$(".sl-oge", kap);
@@ -1052,7 +1068,7 @@ function okumaGoster(anahtar, metin) {
 }
 function firmaGuncelle(d) {
   FIRMA = d;
-  if (!["ozet", "web", "kaynak"].includes(FIRMA_SEKME)) return;   // zincir ve radar sekmesini bozma
+  if (!["ozet", "web", "ulasim", "kaynak"].includes(FIRMA_SEKME)) return;   // zincir ve radar sekmesini bozma
   const y = $("#c-govde")?.scrollTop || 0;
   cekmeceCiz(FIRMA_SEKME, true);
   const g = $("#c-govde"); if (g) g.scrollTop = y;
@@ -1105,16 +1121,17 @@ function cizgiKoy() {
   if (b && s) { s.style.width = b.offsetWidth + "px"; s.style.transform = `translateX(${b.offsetLeft}px)`; }
 }
 async function sekmeGit(k, animasyon = true) {
+  if(k==="radar" && !FIRMA.risk.length) k="ozet";
   FIRMA_SEKME = k;
   $$(".sekmeler button").forEach(b => { const on = b.dataset.sekmeGit === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   requestAnimationFrame(cizgiKoy);
   const g = $("#c-govde"); if (!g) return;
   const kutu = document.createElement("div"); kutu.className = animasyon ? "sekme" : "sekme sessiz";
   g.replaceChildren(kutu); g.scrollTop = 0;
-  await ({ ozet: sekmeOzet, zincir: sekmeZincir, web: sekmeWeb, kariyer: sekmeKariyer, radar: sekmeRadar, kaynak: sekmeKaynak }[k])(kutu, FIRMA);
+  await ({ ozet: sekmeOzet, ulasim: (k,f)=>sekmeOzet(k,f,true), zincir: sekmeZincir, web: sekmeWeb, kariyer: sekmeKariyer, radar: sekmeRadar, kaynak: sekmeKaynak }[k])(kutu, FIRMA);
 }
 function bilgi(ikon, ad, deger) { return deger ? `<div class="bilgi">${ik(ikon)}<div><small>${esc(ad)}</small>${deger}</div></div>` : ""; }
-function sekmeOzet(k, f) {
+function sekmeOzet(k, f, ulasim=false) {
   const d0 = f.detaylar.find(d => d.durum === "ok") || {};
   const w = f.web_profil || {};
   const sk = f.secim?.kaynaklar || [], sli = guvenliUrl(f.secim?.linkedin?.url);   // panelde seçilip doğrulanan kaynaklar
@@ -1123,15 +1140,8 @@ function sekmeOzet(k, f) {
   const sosyal = Object.entries(f.secim?.sosyal || {}).filter(([, x]) => guvenliUrl(x?.url));
   const r0 = f.risk[0];
   const sb = f.sertifika_bilgi || f.sertifikalar.map(ad => ({ ad, kisa: ad.replace(/[^A-Z0-9]/gi, "").slice(0, 5), anlam: "" }));
-  k.innerHTML = `
-    ${f.risk.length ? `<div class="risk-yagmur" role="alert">${f.risk.slice(0, 3).map((x, i) => `<button class="risk-damla" style="--i:${i}" data-ilan="${esc(x.url)}" data-baslik="${esc(x.baslik)}">${ik("uyari")}<span><b>${esc(x.tur || TUR_AD[x.kategori] || "İlan")}</b> ${esc(fmt.gun(x.tarih))}${x.il ? ", " + esc(x.il) : ""}</span></button>`).join("")}${f.risk.length > 3 ? `<span class="risk-damla" style="--i:3">+${f.risk.length - 3} ilan</span>` : ""}</div>` : ""}
-    ${r0 ? `<div class="uyari" style="margin-bottom:12px">${ik("uyari")}<span>Bu firma için ${f.risk.length} konkordato/iflas ilanı var. Son ilan: ${esc(fmt.gun(r0.tarih))}, ${esc(r0.tur || TUR_AD[r0.kategori] || "ilan")}. <button class="cip kirmizi" data-sekme-git="zincir">Zincir etkisi</button></span></div>` : ""}
-    ${f.web_durum && SITE_KAPALI.includes(f.web_durum) ? `<div class="uyari amber" style="margin-bottom:12px">${ik("web")}<span>Web sitesi: ${esc((WEB_DURUM[f.web_durum] || [0, f.web_durum])[1])}. ${esc(w.not || "")} Kapanan site, sessiz düşüşün işareti olabilir.</span></div>` : ""}
-    <div class="ozet-kutu" id="c-ozet">${OZET === f.anahtar ? `<div class="c-canli" role="status"><span class="donen"></span><span>Yapay zekâ firma bilgilerinden özet çıkarıyor</span></div>`
-      : f.ozet_hata && !f.ozet ? `<div class="uyari amber">${ik("uyari")}<span>${esc(f.ozet_hata)}</span></div><div style="margin-top:8px"><button class="dug kucuk" id="c-ozet-dug">${ik("yenile")} Tekrar dene</button></div>`
-      : f.ozet ? `<p class="${f.ozet.yeni ? "yeni" : ""}">${esc(f.ozet.metin)}</p><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><span class="kucuk">Yapay zekâ özeti, ${esc(fmt.once(f.ozet.alindi))}. Yalnızca bu sayfadaki bilgilere dayanır.</span><button class="dug kucuk hayalet" id="c-ozet-dug">${ik("ai")} Yeniden çıkar</button></div>`
-      : `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="kucuk">Bu firmanın ne yaptığını, zincirdeki yerini ve risk işaretlerini yapay zekâ özetlesin.</span><button class="dug kucuk ana" id="c-ozet-dug">${ik("ai")} Özet çıkar</button></div>`}</div>
-    <div class="bilgi-iz" style="margin-top:14px">
+  if (ulasim) {
+    k.innerHTML=`    <div class="bilgi-iz" style="margin-top:14px">
       ${bilgi("telefon", "Telefon", telefonlar.map(t => `<a href="tel:${esc(t.replace(/[^\d+]/g, ""))}">${esc(t)}</a>`).join("<br>"))}
       ${bilgi("eposta", "E-posta", epostalar.map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join("<br>"))}
       ${bilgi("web", "Web sitesi", guvenliUrl(f.web) ? `<a href="${esc(guvenliUrl(f.web))}" target="_blank" rel="noopener">${esc(f.web.replace(/^https?:\/\//, ""))}</a>` : "")}
@@ -1140,6 +1150,19 @@ function sekmeOzet(k, f) {
       ${bilgi("ag", "Sosyal medya", sosyal.map(([ad, x]) => `<a href="${esc(guvenliUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(AG_AD[ad] || ad)}</a>`).join("<br>"))}
     </div>
     <div class="harita-kart" id="c-harita"><div class="harita-yer iskelet"></div></div>
+`;
+    haritaYukle($("#c-harita",k),f);
+    return;
+  }
+  k.innerHTML = `<div class="uyelikler">${f.kumeler.map(kod=>`<a href="#kumeler?k=${encodeURIComponent(kod)}">${kumeLogo(kod)}${esc(kumeAd(kod))}</a>`).join("") || "Küme üyeliği kayıtlı değil"}</div>
+
+    ${f.risk.length ? `<div class="risk-yagmur" role="alert">${f.risk.slice(0, 3).map((x, i) => `<button class="risk-damla" style="--i:${i}" data-ilan="${esc(x.url)}" data-baslik="${esc(x.baslik)}">${ik("uyari")}<span><b>${esc(x.tur || TUR_AD[x.kategori] || "İlan")}</b> ${esc(fmt.gun(x.tarih))}${x.il ? ", " + esc(x.il) : ""}</span></button>`).join("")}${f.risk.length > 3 ? `<span class="risk-damla" style="--i:3">+${f.risk.length - 3} ilan</span>` : ""}</div>` : ""}
+    ${r0 ? `<div class="uyari" style="margin-bottom:12px">${ik("uyari")}<span>Bu firma için ${f.risk.length} konkordato/iflas ilanı var. Son ilan: ${esc(fmt.gun(r0.tarih))}, ${esc(r0.tur || TUR_AD[r0.kategori] || "ilan")}. <button class="cip kirmizi" data-sekme-git="zincir">Zincir etkisi</button></span></div>` : ""}
+    ${f.web_durum && SITE_KAPALI.includes(f.web_durum) ? `<div class="uyari amber" style="margin-bottom:12px">${ik("web")}<span>Web sitesi: ${esc((WEB_DURUM[f.web_durum] || [0, f.web_durum])[1])}. ${esc(w.not || "")} Kapanan site, sessiz düşüşün işareti olabilir.</span></div>` : ""}
+    <div class="ozet-kutu" id="c-ozet">${OZET === f.anahtar ? `<div class="c-canli" role="status"><span class="donen"></span><span>Yapay zekâ firma bilgilerinden özet çıkarıyor</span></div>`
+      : f.ozet_hata && !f.ozet ? `<div class="uyari amber">${ik("uyari")}<span>${esc(f.ozet_hata)}</span></div><div style="margin-top:8px"><button class="dug kucuk" id="c-ozet-dug">${ik("yenile")} Tekrar dene</button></div>`
+      : f.ozet ? `<p class="${f.ozet.yeni ? "yeni" : ""}">${esc(f.ozet.metin)}</p><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><span class="kucuk">Yapay zekâ özeti, ${esc(fmt.once(f.ozet.alindi))}. Yalnızca bu sayfadaki bilgilere dayanır.</span><button class="dug kucuk hayalet" id="c-ozet-dug">${ik("ai")} Yeniden çıkar</button></div>`
+      : `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="kucuk">Bu firmanın ne yaptığını, zincirdeki yerini ve risk işaretlerini yapay zekâ özetlesin.</span><button class="dug kucuk ana" id="c-ozet-dug">${ik("ai")} Özet çıkar</button></div>`}</div>
     ${sb.length ? `<div class="c-bolum"><h3>${ik("sertifika")} Sertifikalar</h3><div class="madalyalar">${sb.map((x, i) => `<div class="madalya${x.kritik ? " kritik" : ""}" style="--i:${i}" title="${esc(x.ad)}"><span class="m-disk"><b>${esc(x.kisa)}</b></span><span class="m-yazi"><b>${esc(x.ad)}</b><small>${esc(x.anlam || "Sertifika")}</small></span></div>`).join("")}</div></div>` : ""}
     ${!telefonlar.length && !epostalar.length && !f.web ? (OKUMA && OKUMA.anahtar === f.anahtar
       ? `<div class="uyari mavi" style="margin-top:12px;align-items:center"><span class="donen"></span><span>${esc(OKUMA.metin)}. Bilgiler birkaç saniyede burada.</span></div>`
@@ -1151,7 +1174,7 @@ function sekmeOzet(k, f) {
     ${f.yetenekler.length ? `<div class="c-bolum"><h3>${ik("ai")} Web sitesinden çıkan yetenekler</h3><div class="cipler">${f.yetenekler.map(a => `<span class="cip mavi">${esc(a)}</span>`).join("")}</div></div>` : ""}
     ${f.aciklama ? `<div class="c-bolum"><h3>${ik("belge")} Tanıtım</h3><div class="katlanir" id="c-tanitim"><p>${esc(f.aciklama)}</p></div>${f.aciklama.length > 500 ? `<button class="dug kucuk hayalet" id="c-devam">Devamını göster</button>` : ""}</div>` : ""}
     ${f.haberler.length ? `<div class="c-bolum"><h3>${ik("haber")} Haberlerde</h3><ul class="liste">${f.haberler.map(h => `<li><div class="govde"><a class="ad" style="text-decoration:none;white-space:normal;display:block" href="${esc(guvenliUrl(h.url))}" target="_blank" rel="noopener">${esc(h.baslik)}</a><div class="kucuk">${esc(fmt.gun(h.tarih))}</div></div></li>`).join("")}</ul></div>` : ""}`;
-  haritaYukle($("#c-harita", k), f);
+
   const od = $("#c-ozet-dug", k); if (od) od.onclick = () => ozetCikar();
   const hemen = $("#c-hemen", k); if (hemen) hemen.onclick = () => otoOku(true);
   const devam = $("#c-devam", k); if (devam) devam.onclick = () => { $("#c-tanitim", k).classList.toggle("acik"); devam.textContent = $("#c-tanitim", k).classList.contains("acik") ? "Kısalt" : "Devamını göster"; };
@@ -1259,7 +1282,7 @@ function sekmeWeb(k, f) {
   const durum = w ? WEB_DURUM[w.durum] || ["", w.durum] : null;
   const kopyaYok = !w;
   const lst = (ad, l, fn) => l && l.length ? `<div class="c-bolum"><h3>${ad}</h3><div class="cipler">${l.map(fn).join("")}</div></div>` : "";
-  k.innerHTML = `
+  k.innerHTML = `${f.alanlar.length ? `<h3>Faaliyet alanları</h3><div class="cipler">${f.alanlar.map(a=>`<span class="cip">${esc(a)}</span>`).join("")}</div>` : ""}
     <div class="kart-bas"><div><h3 style="margin:0;font-size:16px">Web profili</h3><p class="kucuk" style="margin:2px 0 0">${w ? `${esc(w.site)}, ${esc(fmt.once(w.alindi))} okundu` : f.web ? esc(f.web) + " henüz okunmadı" : "Künyede web sitesi adresi yok."}</p></div>
       ${durum ? `<span class="durum ${durum[0]}">${esc(durum[1])}</span>` : ""}</div>
     <div id="w-adim"></div>

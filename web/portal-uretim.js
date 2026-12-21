@@ -239,7 +239,7 @@
         const li = document.createElement("li");
         li.className = "pt-u-pay";
         li.dataset.kalem = p.kalem_id;
-        li.innerHTML = '<div data-p="bilgi"></div><div data-p="sorun"></div><div data-p="gon"></div><div data-p="kargo"></div><div data-p="form"></div><div data-p="yuk"></div><div class="pt-u-dugler" data-p="dug"></div><input type="file" accept="image/*" multiple hidden>';
+        li.innerHTML = '<div data-p="bilgi"></div><div data-p="sorun"></div><nav class="is-nav" aria-label="Üretim bölümleri"></nav><div data-p="gon"></div><div data-p="kargo"></div><div data-p="form"></div><div data-p="yuk"></div><div class="pt-u-dugler" data-p="dug"></div><input type="file" accept="image/*" multiple hidden>';
         const k = { li, p, sv: [], form: "", yukleniyor: false };
         kartlar.set(String(p.kalem_id), k);
         return k;
@@ -258,6 +258,14 @@
         const krAcik = $("details", par(k, "kargo"))?.open;
         if (parcaYaz(par(k, "kargo"), S.kargo(k.kr, { kim: "firma", son, baslik: "Kargo hareketleri" })) && krAcik) $("details", par(k, "kargo"))?.setAttribute("open", "");
         parcaYaz(par(k, "dug"), payDugme(p, salt));
+        const nav = k.li.querySelector(".is-nav");
+        const yerler = [["dug","İşlemler"],["gon","Gönderimler · "+k.sv.length],["kargo","Kargo hareketleri"]].filter(([n])=>par(k,n).firstElementChild);
+        parcaYaz(nav,yerler.map(([n,ad])=>`<button type="button" data-yer="${n}">${ad}</button>`).join(""));
+        nav.hidden=yerler.length<2;
+        nav.onclick=ev=>{
+          const n=ev.target.dataset.yer;
+          if(n) par(k,n).scrollIntoView({block:"center"});
+        };
         if (k.form && (salt || p.asama === "sevk" || p.asama === "teslim")) formKapat(k, false);
         acikIsaretle(k);
       }
@@ -730,6 +738,22 @@
       const fl = u.fotolar || [];
       parcaYaz(t("foto"), fl.length ? `<h3>Üretimden fotoğraflar</h3><ul class="pt-u-serit">${fl.map((f, i) => `<li>${fotoDugme(f, i)}</li>`).join("")}</ul>` : "");
       olayCiz();
+      const gruplar = [["kalem","Üretim"],["sevk","Gönderimler"],["kargo","Kargo hareketleri"],["foto","Fotoğraflar"],["olay","Geçmiş"]].filter(([k]) => t(k)?.firstElementChild);
+      let nav = d.kok.querySelector(".is-nav");
+      if (!nav) {
+        nav = document.createElement("nav");
+        nav.className="is-nav"; nav.setAttribute("aria-label","Teslimat ayrıntıları");
+        t("adim").after(nav);
+      }
+      function secim(k) {
+        d.acikBolum=k;
+        gruplar.forEach(([ad]) => t(ad).classList.toggle("is-gizli",ad!==k));
+        nav.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.bolum===k)));
+      }
+      parcaYaz(nav,gruplar.map(([k,ad])=>`<button type="button" data-bolum="${k}">${ad}</button>`).join(""));
+      nav.onclick=e=>{ if(e.target.dataset.bolum) secim(e.target.dataset.bolum); };
+      nav.hidden=gruplar.length<2;
+      secim(gruplar.some(([k])=>k===d.acikBolum) ? d.acikBolum : suren.length ? "sevk" : gruplar[0]?.[0]);
     }
 
     function kartSatiri(t) {

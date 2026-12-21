@@ -1105,7 +1105,9 @@ def davet_panel_listesi(c, pid, p: dict | None = None) -> list[dict]:
     hesaplar, baslar = aktif_hesaplar(c), baslar_al(c, pid=pid)
     bitis = c.execute("select bitis from proje where id=?", (pid,)).fetchone()[0]
     rozet = sp_kapasite.rozetler(c, [d["firma_anahtar"] for d in p["davetler"]], p["kalemler"])
-    return [davet_panel(d, p, d["firma_anahtar"] in hesaplar, baslar.get(d["id"]), bitis, rozet.get(d["firma_anahtar"]))
+    firmalar = V.M._index()
+    return [dict(davet_panel(d, p, d["firma_anahtar"] in hesaplar, baslar.get(d["id"]), bitis, rozet.get(d["firma_anahtar"])),
+                 logo=firmalar.get(d["firma_anahtar"], {}).get("logo", ""))
             for d in p["davetler"]]
 
 

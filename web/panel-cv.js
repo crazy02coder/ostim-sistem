@@ -40,18 +40,24 @@
     const st = { f: "", q: "" };
     sec.innerHTML = `<div class="bas"><div><h1>CV havuzu</h1><p>Yüklenen CV'ler açık ilanlar ve firmalarla otomatik eşleşir. Uygun işi çıkan CV yanar; üzerine gelince firmaları görünür. Veri sahibi OSTİM'dir; bu sayfayı yalnız yöneticiler görür.</p></div>
         <div class="bas-dug"><button class="dug" id="cv-tara">${ik("yenile")} Hepsini şimdi tara</button></div></div>
-      <div class="kart"><h2>CV yükle</h2><form id="cv-yukle" class="cv-yukle"><input type="file" name="dosyalar" multiple required accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" aria-label="CV dosyaları">
+      <div class="cv-arac"><div class="kart"><h2>CV yükle</h2><p class="kart-alt">PDF, DOCX, metin veya görsel seçin. Birden fazla CV yükleyebilirsiniz.</p><form id="cv-yukle" class="cv-yukle"><input type="file" name="dosyalar" multiple required accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" aria-label="CV dosyaları">
         <label class="anahtar" style="margin:10px 0"><input type="checkbox" name="riza" value="1" required> Adaylar, CV'lerinin OSTİM'de saklanmasına ve firmalarla eşleştirilmesine açık rıza verdi</label>
         <button class="dug ana" type="submit">${ik("arti")} Yükle ve tara</button><p class="kucuk" id="cv-y-son" role="status" style="margin:8px 0 0"></p></form></div>
-      <div class="kart"><h2>Bir firma için CV bul</h2><div id="cv-bul"></div></div>
+      <div class="kart"><h2>Pozisyona göre aday bul</h2><p class="kart-alt">Firma ve pozisyonu yazın. Havuzdaki uygun adayları karşılaştırın.</p><div id="cv-bul"></div></div></div>
       <div id="cv-istek"></div>
-      <div class="filtre"><div class="ara-kutu">${ik("ara")}<input class="g" id="cv-q" type="search" placeholder="Ad, meslek ya da beceri ara"></div><div class="cipler" id="cv-f"></div></div>
+      <div class="filtre"><div class="ara-kutu">${ik("ara")}<input class="g" id="cv-q" type="search" placeholder="Ad, meslek ya da beceri ara"></div><select class="g" id="cv-f" aria-label="Eşleşme durumu"></select><select class="g" id="cv-sira" aria-label="CV sıralaması"><option value="">Önerilen sıra</option><option value="uygun">Uygun iş sayısı</option><option value="deneyim">Deneyim</option><option value="ad">Ad · A → Z</option><option value="id">En yeni</option></select></div>
       <div class="kart"><p class="kucuk" id="cv-alt" role="status" style="margin:0 0 8px"></p><ul class="liste cv-liste" id="cv-liste">${isk(5)}</ul><div id="cv-sayfa"></div></div>`;
     bulFormu($("#cv-bul", sec));
     let d = null;
     const canli = () => sec.isConnected && !!$("#cv-liste", sec);
     const FILTRE = { "": ["Hepsi", () => true], uygun: ["Uygun işi var", x => x.uygun > 0], yok: ["Uygun iş çıkmadı", x => x.durum === "hazir" && !x.uygun], bekleyen: ["Bekleyen", x => x.durum !== "hazir"] };
-    const esSatir = e => `<li style="align-items:flex-start"><span class="cip ${renk(e.puan)}"><b>${e.puan}</b></span><div class="govde">${e.tur === "ilan" ? `<b>${esc(e.baslik)}</b> <span class="cip">açık ilan</span>` : '<span class="cip">ilan yok, işine göre tahmin</span>'}
+    const simgeler = new Set("figma openjdk javascript linux android rust angular nextdotjs flutter ruby python docker git kubernetes tensorflow nodedotjs electron kotlin html5 laravel mongodb sqlite php typescript vuedotjs dotnet pytorch tailwindcss redis react swift css3 django mysql springboot go postgresql cplusplus".split(" "));
+    function beceri(ad) {
+      const kod = ad.toLowerCase().replace(/\s/g,"").replaceAll(".","dot").replaceAll("+","plus");
+      const simge = ({java:"openjdk",vue:"vuedotjs",node:"nodedotjs",reactdotjs:"react","aspdotnetcore":"dotnet",dotnetcore:"dotnet","c#":"dotnet",spring:"springboot"})[kod] || kod;
+      return `<span class="cip">${simgeler.has(simge) ? `<img width="15" height="15" loading="lazy" alt="" src="/static/lib/teknoloji/${simge}.svg">` : ""}${esc(ad)}</span>`;
+    }
+    const esSatir = e => `<li class="cv-es">${logoK({ad:e.firma, logo:e.logo})}<span class="cip ${renk(e.puan)}"><b>${e.puan}</b></span><div class="govde">${e.tur === "ilan" ? `<b>${esc(e.baslik)}</b> <span class="cip">açık ilan</span>` : '<span class="cip">ilan yok, işine göre tahmin</span>'}
       <div>${e.anahtar ? `<button class="cip mavi" type="button" data-firma="${esc(e.anahtar)}">${esc(e.firma)}</button>` : `<b>${esc(e.firma)}</b>`}</div>
       <div class="kucuk">${esc(e.neden)}${e.eksik ? ` <b>Eksik:</b> ${esc(e.eksik)}` : ""}</div></div>${e.tur === "ilan" ? `<a class="dug kucuk" href="${esc(guvenliUrl(e.hedef))}" target="_blank" rel="noopener">${ik("dis")} İlan</a>` : ""}</li>`;
     const kart = x => {
@@ -63,7 +69,7 @@
         <div class="kucuk">${[x.telefon, x.eposta].filter(Boolean).map(esc).join(" · ")}</div>
         ${x.durum === "ad_gerekli" ? `<form class="cv-adform cipler" data-id="${x.id}" style="margin-top:6px"><input class="g" name="ad" required minlength="3" maxlength="80" placeholder="CV'deki ad okunamadı, adayın adını yaz" aria-label="Adayın adı"><button class="dug kucuk ana" type="submit">Kaydet ve tara</button></form>` : ""}
         <details style="margin-top:6px"><summary class="kucuk" style="cursor:pointer;font-weight:600">Eşleşmeler ve öneriler</summary>
-          ${x.ozet ? `<p class="kucuk" style="margin:6px 0">${esc(x.ozet)}</p>` : ""}${x.beceriler.length ? `<div class="cipler">${x.beceriler.map(b => `<span class="cip">${esc(b)}</span>`).join("")}</div>` : ""}
+          ${x.ozet ? `<p class="kucuk" style="margin:6px 0">${esc(x.ozet)}</p>` : ""}${x.beceriler.length ? `<div class="cipler">${x.beceriler.map(beceri).join("")}</div>` : ""}
           ${ust.length ? `<ul class="liste">${ust.map(esSatir).join("")}</ul>` : `<p class="kucuk" style="margin:6px 0">${x.durum === "hazir" ? "Şu an tam uyan iş yok." : "Henüz taranmadı."}</p>`}
           ${alt.length ? `<details><summary class="kucuk" style="cursor:pointer">Düşük puanlılar (${alt.length})</summary><ul class="liste">${alt.map(esSatir).join("")}</ul></details>` : ""}
           ${x.oneriler.length ? `<div class="kucuk" style="font-weight:700;margin-top:8px">Bunları eklerse daha iyi olur</div><ul class="kucuk" style="margin:0;padding-left:18px;line-height:1.6">${x.oneriler.map(o => `<li>${esc(o)}</li>`).join("")}</ul>` : ""}
@@ -72,8 +78,10 @@
           <button class="dug kucuk hayalet" type="button" data-cv-sil="${x.id}">Sil</button></div></div></li>`;
     };
     const ciz = () => {
-      $("#cv-f", sec).innerHTML = Object.entries(FILTRE).map(([k, [ad, fn]]) => `<button class="cip ${st.f === k ? "koyu" : ""}" type="button" data-f="${k}">${ad} ${d.cvler.filter(fn).length}</button>`).join("");
+      $("#cv-f", sec).innerHTML = Object.entries(FILTRE).map(([k, [ad, fn]]) => `<option value="${k}" ${st.f===k?"selected":""}>${ad} (${d.cvler.filter(fn).length})</option>`).join("");
       const q = katla(st.q), l = d.cvler.filter(FILTRE[st.f][1]).filter(x => !q || katla([x.ad, x.meslek, x.sehir, x.egitim, ...x.beceriler].join(" ")).includes(q));
+      const sirala = $("#cv-sira",sec).value;
+      if (sirala) l.sort((a,b)=>sirala==="ad" ? (a.ad||"").localeCompare(b.ad||"","tr") : (b[sirala]||0)-(a[sirala]||0));
       $("#cv-alt", sec).textContent = d.tarama.calisiyor ? d.tarama.adim : `${d.cvler.length} CV, ${d.acik_ilan} açık ilan. Her gün yeni ilanlarla yeniden eşleştirilir.`;
       const yeni = d.istekler.filter(i => i.durum === "yeni");
       $("#cv-istek", sec).innerHTML = d.istekler.length ? `<div class="kart"><h2>Firmaların görüşmek istediği adaylar${yeni.length ? ` <span class="cip kirmizi">${yeni.length} yeni</span>` : ""}</h2><ul class="liste">${d.istekler.map(i => `<li><div class="govde"><b>${esc(i.firma_ad)}</b> → ${esc(i.ad)}, ${esc(i.meslek)}<div class="kucuk">${[i.telefon, i.eposta].filter(Boolean).map(esc).join(" · ")} · ${esc(fmt.once(i.zaman))}</div></div>
@@ -113,7 +121,8 @@
       });
     };
     $("#cv-tara", sec).onclick = e => yap(e.currentTarget, async () => { await post("/api/panel/cv/tara", { id: 0 }); tost("Tarama başladı."); await yukle(); });
-    $("#cv-f", sec).onclick = e => { const b = e.target.closest("[data-f]"); if (b) { st.f = b.dataset.f; ciz(); } };
+    $("#cv-f", sec).onchange = e => { st.f=e.target.value; ciz(); };
+    $("#cv-sira",sec).onchange = ciz;
     let zam; $("#cv-q", sec).oninput = e => { st.q = e.target.value.trim(); clearTimeout(zam); zam = setTimeout(ciz, 200); };
     $("#cv-istek", sec).onclick = e => { const b = e.target.closest("[data-cv-istek]"); if (b) yap(b, async () => { await post(`/api/panel/cv/istek/${b.dataset.cvIstek}`, { durum: b.dataset.d }); await yukle(); }); };
     const liste = $("#cv-liste", sec);
@@ -139,7 +148,7 @@
     sec.innerHTML = `<div class="bas"><div><h1>Küme adayları</h1><p>İşi kümeye benzeyen ama üye olmayan firmalar. OSTİM'de olmayan, internette bulunan firmalar da aranabilir. Davet metni hazırlanır, göndermek sizin işiniz.</p></div>
         <div class="bas-dug"><button class="dug ana" id="ka-net">${ik("web")} İnternette firma ara</button></div></div>
       <div class="cipler" id="ka-k" style="margin-bottom:10px"></div>
-      <div class="filtre"><div class="ara-kutu">${ik("ara")}<input class="g" id="ka-q" type="search" placeholder="Aday ya da iş ara"></div><div class="cipler" id="ka-f"></div></div>
+      <div class="filtre"><div class="ara-kutu">${ik("ara")}<input class="g" id="ka-q" type="search" placeholder="Aday ya da iş ara"></div><div id="ka-f"></div></div>
       <div class="kart"><p class="kucuk" id="ka-alt" role="status" style="margin:0 0 8px"></p><ul class="liste" id="ka-liste">${isk(5)}</ul><div id="ka-sayfa"></div></div>`;
     let d = null;
     const canli = () => sec.isConnected && !!$("#ka-liste", sec);
@@ -158,10 +167,10 @@
     };
     const ciz = () => {
       hashYaz("kume-aday", { k: st.k, f: st.f, tur: st.tur });
-      $("#ka-k", sec).innerHTML = d.kumeler.map(k => `<button class="cip ${st.k === k.kod ? "koyu" : ""}" type="button" data-k="${esc(k.kod)}">${esc(kumeAd(k.kod))}</button>`).join("");
+      $("#ka-k", sec).innerHTML = d.kumeler.map(k => `<button class="cip ${st.k === k.kod ? "koyu" : ""}" type="button" data-k="${esc(k.kod)}">${kumeLogo(k.kod)}${esc(kumeAd(k.kod))}</button>`).join("");
       const say = (o, k) => d.adaylar.filter(o[k][1]).length;
-      $("#ka-f", sec).innerHTML = Object.keys(DF).map(k => `<button class="cip ${st.f === k ? "koyu" : ""}" type="button" data-f="${k}">${DF[k][0]} ${say(DF, k)}</button>`).join("") + '<span style="width:10px"></span>' +
-        Object.keys(TF).map(k => `<button class="cip ${st.tur === k ? "koyu" : ""}" type="button" data-t="${k}">${TF[k][0]} ${say(TF, k)}</button>`).join("");
+      const secim = (o,ad,etiket) => `<select class="g" data-sec="${ad}" aria-label="${etiket}">${Object.keys(o).map(k=>`<option value="${k}" ${st[ad]===k?"selected":""}>${o[k][0]} (${say(o,k)})</option>`).join("")}</select>`;
+      $("#ka-f",sec).innerHTML = secim(DF,"f","Davet durumu")+secim(TF,"tur","Aday kaynağı");
       const q = katla(st.q), l = d.adaylar.filter(DF[st.f][1]).filter(TF[st.tur][1]).filter(x => !q || katla([x.ad, x.aciklama, ...x.neden].join(" ")).includes(q));
       const t = d.tarama;
       $("#ka-alt", sec).textContent = t?.durum ? t.adim : `Kayıtlarda bu kümeye benzeyen ${fmt.sayi(d.toplam)} firma var; en uygun 40 tanesi listelenir.`;
@@ -185,7 +194,7 @@
       izliyor = ""; const b = $("#ka-net", sec); if (b) b.disabled = false;
     };
     $("#ka-k", sec).onclick = e => { const b = e.target.closest("[data-k]"); if (b) { st.k = b.dataset.k; $("#ka-liste", sec).innerHTML = isk(5); yukle().catch(x => tost(x.message, true)); } };
-    $("#ka-f", sec).onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.f !== undefined) st.f = b.dataset.f; else st.tur = b.dataset.t; ciz(); };
+    $("#ka-f", sec).onchange = e => { st[e.target.dataset.sec]=e.target.value; ciz(); };
     let zam; $("#ka-q", sec).oninput = e => { st.q = e.target.value.trim(); clearTimeout(zam); zam = setTimeout(ciz, 200); };
     $("#ka-net", sec).onclick = async () => { try { d.tarama = await post("/api/panel/kume-aday/internet", { kume: st.k }); ciz(); izle(); } catch (x) { tost(x.message, true); } };
     $("#ka-liste", sec).addEventListener("click", async e => {

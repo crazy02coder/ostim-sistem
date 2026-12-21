@@ -1115,20 +1115,23 @@
     const tablo = l => `<table class="sp-kr-t"><thead><tr><th scope="col">Zaman</th><th scope="col">Ne oldu</th><th scope="col" class="n">${b[0].toLocaleUpperCase("tr") + b.slice(1)}</th>${sayac ? '<th scope="col" class="n">Biten</th>' : ""}</tr></thead><tbody>${l.map(x => `<tr class="${esc(x.ton)}"><td><time>${esc(String(tarihSaat(x.zaman)).replace(yil, " "))}</time></td><td>${esc(x.metin)}${x.dustu ? `<strong>${kim === "firma" ? "Biten sayınız" : "Biten sayısı"} düştü: ${sayi(x.dustu[0])} iken ${sayi(x.dustu[1])} oldu.</strong>` : ""}${x.yerine ? `<small>${x.yerine < x.adet ? `${sayi(x.yerine)} ${b} sorunlu ürünün yerine, ${sayi(x.adet - x.yerine)} ${b} yeni` : "Sorunlu ürünün yerine"}</small>` : ""}</td><td class="n">${sayi(x.adet)}</td>${sayac ? `<td class="n">${sayi(x.biten)}</td>` : ""}</tr>`).join("")}</tbody></table>`;
     const f = kim === "firma", uret = g.borc?.uret || 0, yolla = g.borc?.gonder || 0;
     const borc = uret || yolla ? `<p class="sp-kr-borc">${ik("uyari")}<span>${uret ? `<b>${f ? "Yeniden üretmeniz gereken" : "Firmanın yeniden üreteceği"}: ${sayi(uret)} ${b}</b>` : ""}${yolla ? `<span>Sorunlu ürünün yerine ${f ? "göndermeniz gereken" : "göndereceği"}: ${sayi(yolla)} ${b}</span>` : ""}</span></p>` : "";
-    return `<div class="sp-kr">${baslik ? `<h4>${esc(baslik)}</h4>` : ""}${borc}<dl>${g.ozet.map(([a, n]) => `<div><dt>${esc(a)}</dt><dd>${sayi(n)} <small>${b}</small></dd></div>`).join("")}</dl>
+    return `<div class="sp-kr">${baslik ? `<h4>${esc(baslik)}</h4>` : ""}<div class="son-hareket">${ik("kamyon")}<span>Son hareket · ${esc(tarihSaat(g.satirlar[g.satirlar.length-1].zaman))}<b>${esc(g.satirlar[g.satirlar.length-1].metin)}</b></span></div>${borc}<dl>${g.ozet.map(([a, n]) => `<div><dt>${esc(a)}</dt><dd>${sayi(n)} <small>${b}</small></dd></div>`).join("")}</dl>
       ${eski ? `<details data-u-ac="kr-${esc(g.davet_id || 0)}-${esc(g.kalem_id)}"><summary>Önceki ${sayi(eski)} hareketi göster</summary>${tablo(g.satirlar.slice(0, eski))}</details>` : ""}${tablo(g.satirlar.slice(eski))}</div>`;
   }
   const webMi = u => /^https?:\/\/\S+$/i.test(String(u || ""));
   function sevkiyat(s, { kim = "panel", dugme = null, sorunDugme = null } = {}) {
     const dij = Boolean(TUR[s.tur]?.dijital), iadede = s.durum !== "sorun" && iadeAcik(s, kim), [ad0, ton] = iadede ? ["İade sürüyor", "amber"] : SV_CIP[kim][s.durum] || ["", "gri"], ad = (!iadede && dij && SV_DIJ[kim][s.durum]) || ad0;
     const b = esc(s.birim || "adet"), bitti = s.durum === "teslim", takip = String(s.takip || "");
-    const son = s.durum === "sorun" ? ["Sorun bildirildi", "sorun", null] : s.durum === "iade" ? [dij ? "Düzeltme istendi" : "Kabul edilmedi", "sorun", null]
+    const sonSorun = s.sorunlar?.[s.sorunlar.length - 1];
+    const son = s.durum === "sorun" ? ["Sorun bildirildi", "sorun", sonSorun?.olusturma] : s.durum === "iade" ? [dij ? "Düzeltme istendi" : "Kabul edilmedi", "sorun", sonSorun?.olusturma]
       : [dij ? "Kabul" : "Teslim alma", bitti ? "tamam" : "simdi", bitti ? s.teslim_z : null];
     const adim = [[dij ? "Hazırlandı" : "Paketlendi", "tamam", null], [dij ? "Gönderildi" : "Yola çıktı", "tamam", s.gonderim], son];
     if (s.aktarma) {   // mal yolu: firma -> OSTİM -> müşteri
       const asama = s.yer === "ostime" ? 0 : s.yer === "ostimde" ? 1 : 2, d = n => (asama > n ? "tamam" : asama === n ? "simdi" : "");
       const orta = [[kim === "musteri" ? "OSTİM'e gönderildi" : kim === "firma" ? "Siz gönderdiniz" : "Firma gönderdi", "tamam", s.gonderim], ["OSTİM teslim aldı", d(0), s.ostim_z], [kim === "musteri" ? "Size gönderildi" : "Müşteriye gönderildi", d(1), s.musteri_z]];
-      adim.splice(0, adim.length, ...orta, asama < 2 && s.durum !== "iade" ? ["Teslim alma", "", null] : son);
+      if (asama < 2 && son[1] === "sorun") {
+        adim.splice(0, adim.length, ...orta.slice(0, asama+1), son);
+      } else adim.splice(0, adim.length, ...orta, asama < 2 ? ["Teslim alma", "", null] : son);
     }
     const mno = kim === "panel" && s.musteri_takip ? `<div class="sp-sv-no">${ik("kamyon")}<span>Müşteriye giden kargo no: <b>${esc(s.musteri_takip)}</b></span></div>` : "";
     const no = !takip ? "" : dij
@@ -1141,11 +1144,11 @@
       const cozum = t.cozum === "yeniden_yap" && dij ? "Düzeltilip yeniden gönderilecek" : t.cozum_ad;
       const iade = dij ? "" : iadeHtml(t, kim, b);
       const fk = kim === "panel" ? "/api/panel" : "/api/portal", foto = (t.fotolar || []).length ? `<div class="sp-sv-foto">${t.fotolar.map(id => `<a href="${fk}/sorun-foto/${Number(id)}" target="_blank" rel="noopener"><img src="${fk}/sorun-foto/${Number(id)}?kucuk=1" alt="Sorun fotoğrafı" loading="lazy" width="72" height="72"></a>`).join("")}</div>` : "";
-      return `<li class="${acik ? "acik" : "cozuldu"}"><p>${ik(acik ? "uyari" : "tik")}<span><b>${esc(tad)}: ${sayi(t.adet)} ${b}</b>${t.metin ? `<em>${esc(t.metin)}</em>` : ""}</span></p>${foto}
+      return `<li class="${acik ? "acik" : "cozuldu"}"><small class="sorun-zaman">${t.olusturma ? "Bildirim · "+esc(tarihSaat(t.olusturma)) : ""}${t.cozum_z ? "   /   Karar · "+esc(tarihSaat(t.cozum_z)) : ""}</small><p>${ik(acik ? "uyari" : "tik")}<span><b>${esc(tad)}: ${sayi(t.adet)} ${b}</b>${t.metin ? `<em>${esc(t.metin)}</em>` : ""}</span></p>${foto}
         ${acik ? (kim === "panel" ? "" : `<p class="alt">${kim === "musteri" ? "OSTİM inceliyor. Ne yapılacağı burada yazacak." : "OSTİM ne yapılacağına karar verince size haber gelecek."}</p>`) : `<p class="alt">OSTİM'in kararı: <b>${esc(cozum)}</b>${t.cozum_not ? `. ${esc(t.cozum_not)}` : ""}</p>`}${iade}${sorunDugme?.(t, s) || ""}</li>`;
     }).join("");
     return `<article class="sp-sv d-${esc(s.durum)}"><header><div><b>${sayi(s.adet)} ${b} ${esc(s.kalem_ad)}</b>${kim === "panel" && s.firma_ad ? `<small>${esc(s.firma_ad)}</small>` : ""}</div><span class="cip ${ton}">${esc(ad)}</span></header>
-      <ol class="sp-sv-adim${s.aktarma ? " yol" : ""}">${adim.map(([a, d, z]) => `<li class="${d}"${d === "simdi" ? ' aria-current="step"' : ""}><i aria-hidden="true">${d === "tamam" ? ik("tik") : d === "sorun" ? ik("uyari") : ""}</i><span><b>${a}</b>${z ? `<small>${esc(tarihSaat(z))}</small>` : d === "simdi" ? "<small>Bekleniyor</small>" : ""}</span></li>`).join("")}</ol>
+      <ol class="sp-sv-adim${adim.length===4 ? " yol" : ""}" style="--adim:${adim.length}">${adim.map(([a, d, z]) => `<li class="${d}"${d === "simdi" ? ' aria-current="step"' : ""}><i aria-hidden="true">${d === "tamam" ? ik("tik") : d === "sorun" ? ik("uyari") : ""}</i><span><b>${a}</b>${z ? `<small>${esc(tarihSaat(z))}</small>` : d === "simdi" ? "<small>Bekleniyor</small>" : ""}</span></li>`).join("")}</ol>
       ${no ? `<div class="sp-sv-no">${ik(dij ? "belge" : "kamyon")}${no}</div>` : ""}${mno}${ayri}${kismi}${sorunlar ? `<ul class="sp-sv-sorun">${sorunlar}</ul>` : ""}${dugme?.(s) || ""}</article>`;
   }
 

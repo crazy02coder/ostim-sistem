@@ -26,7 +26,10 @@ registerProcessor("ostim-mik",P)`;
     kok.innerHTML = `<header class="ast-ust"><div class="ast-kure" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="ast-baslik"><b>Asistan</b><small id="ast-durum" role="status" aria-live="polite">Bağlanıyor…</small></div>
         <button type="button" class="ast-x" aria-label="Asistanı kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-      <div class="ast-log" id="ast-log"><p class="ast-ipucu">Mikrofona basıp konuşun ya da yazın. Örnek: “Savunma kümesinde AS9100'lü firmaları göster”, “Bugün portala ne geldi?”, “Kablaj yapan firmalar kimler?”</p></div>
+      <div class="ast-log" id="ast-log"><div class="ast-ipucu"><b>Ne öğrenmek istersiniz?</b><p>Bir soru seçin veya mikrofona dokunun.</p>
+        <button type="button">Savunma kümesinde AS9100 belgeli firmaları göster</button>
+        <button type="button">Bu haftanın riskli firmalarını listele</button>
+        <button type="button">CNC işleme yapan firmaları bul</button></div></div>
       <form class="ast-alt" autocomplete="off">
         <button type="button" class="ast-mik" aria-pressed="false" aria-label="Mikrofonu aç"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <label class="ast-gizli" for="ast-metin">Asistana yaz</label>
@@ -38,6 +41,10 @@ registerProcessor("ostim-mik",P)`;
     mikDug = kok.querySelector(".ast-mik"); giris = kok.querySelector("#ast-metin");
     dug.addEventListener("click", () => kok.hidden ? ac() : kapat());
     kok.querySelector(".ast-x").addEventListener("click", kapat);
+    log.addEventListener("click",e=>{
+      const b=e.target.closest(".ast-ipucu button");
+      if(b && !giris.value.trim()) { giris.value=b.textContent; giris.focus(); }
+    });
     mikDug.addEventListener("click", () => mik ? mikKapat() : mikAc());
     kok.querySelector("form").addEventListener("submit", e => { e.preventDefault(); metinGonder(); });
     kok.addEventListener("keydown", e => { if (e.key === "Escape") kapat(); });

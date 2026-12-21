@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/mona-sans-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/app.css?v=21">
+<link rel="stylesheet" href="/static/app.css?v=22">
 </head>
 <body data-state="idle" class="is-loading">
 
@@ -31,6 +31,11 @@
     <p>Çivisi çıkmış dünyayı yerine çakalım.</p>
     <p class="motto-2">Dünyanın iyiliği için OSTİM, OSTİM'in iyiliği için sanayi.</p>
   </blockquote>
+  <div class="oneriler" aria-label="Örnek sorular">
+    <button type="button" data-ornek="OSTİM’de CNC işleme yapan firmalar hangileri?">CNC firmalarını bul</button>
+    <button type="button" data-ornek="OSTİM’de hangi kümeler var ve hangi alanlarda çalışıyorlar?">Kümeleri keşfet</button>
+    <button type="button" data-ornek="OSTİM’de medikal cihaz üreten firmalar hangileri?">Medikal üreticileri bul</button>
+  </div>
 
   <ol class="thread" id="thread" aria-label="Sohbet" aria-live="polite"></ol>
 
@@ -43,7 +48,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5 12.4 19.6a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>
       </button>
       <label class="sr" for="q">Sorunu yaz</label>
-      <textarea id="q" rows="1" enterkeyhint="send" placeholder="Sorunu yaz. Örnek: CNC yapan firmalar hangileri?"></textarea>
+      <textarea id="q" rows="1" enterkeyhint="send" placeholder="Sorunuzu yazın…"></textarea>
       <button class="ib send" id="send" type="submit" aria-label="Gönder" title="Gönder" disabled>
         <svg class="i-up" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
         <svg class="i-wait" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
@@ -58,7 +63,7 @@
     </button>
   </div>
 
-  <p class="hint" id="hint">Yaz, mikrofona bas ya da dosyanı sayfaya sürükle. Çivilerden birine dokunursan o sektörü sorarım.</p>
+  <p class="hint" id="hint">Yazın, sesli sorun veya dosya ekleyin. Bir sektörü seçmek için çiviye dokunun.</p>
 </main>
 
 <aside class="gecmis" id="gecmis" aria-label="Sohbet geçmişi">
@@ -105,6 +110,6 @@
 <noscript><p class="nojs">Bu sayfa JavaScript ile çalışır. Tarayıcında JavaScript'i aç.</p></noscript>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="/static/app.js?v=23"></script>
+<script src="/static/app.js?v=24"></script>
 </body>
 </html>

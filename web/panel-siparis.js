@@ -12,7 +12,7 @@
 
   // Üretim sekmesi onaydan sonra çıkar; sekme çubuğu, klavye ve adres hep bu listeye bakar.
   const URETIMLI = ["uretimde", "tamamlandi"];
-  const sekmeler = g => [["ozet", "Özet"], ...(URETIMLI.includes(g.P?.durum) ? [["uretim", "Üretim"]] : []),
+  const sekmeler = g => [["ozet", "Özet"], ...(URETIMLI.includes(g.P?.durum) ? [["uretim", "Üretim"], ["odeme", "Ödemeler"]] : []),
     ["inceleme", "İnceleme"], ["konsorsiyum", "Konsorsiyum"], ["mesajlar", "Mesajlar"], ["teklif", "Teklif"]];
   const sekmeVar = (g, k) => sekmeler(g).some(([x]) => x === k);
   const SUZGEC = [["aktif", "Aktif"], ["yeni", "Yeni"], ["incelemede", "İncelemede"], ["firmalara_soruldu", "Firmalara soruldu"],
@@ -532,6 +532,7 @@
       const form = SEKME_FORM[g.sekme];
       if (g.sekme === "mesajlar") { kanalCiz(g); if (g.sohbet) g.sohbet.yenile(); else panelCiz(g); }
       else if (uretimAcik(g)) g.uretim.yenile();
+      else if (!zorla && g.sekme==="odeme" && $("[data-ek-odeme-form][data-degisti]",g.sec)) $(".sp-p-pil",g.sec).hidden=false;
       else if (!zorla && form && g.tk[form]) {
         if (g.sekme === "inceleme") { const a = $("[data-sp-ai]", g.sec); if (a) { odakKoru(a, () => aiCiz(g, a)); S.canlandir(a); } }
         $(".sp-p-pil", g.sec).hidden = false;
@@ -548,7 +549,7 @@
     const id = Number(p.id);
     if (!Number.isInteger(id) || id <= 0) { location.hash = "#projeler"; return () => {}; }
     const g = {
-      id, sec, P: null, sohbet: null, uretim: null, aiZam: 0, kapali: false, yukleniyor: false, tekrar: false,
+      id, sec, pay: p.pay, P: null, sohbet: null, uretim: null, aiZam: 0, kapali: false, yukleniyor: false, tekrar: false,
       sekme: "ozet", kanal: String(p.k || ""),
       tk: D.taslak[id] || (D.taslak[id] = {}),
     };
@@ -772,9 +773,9 @@
             <dt>Son değişiklik</dt><dd>${esc(S.zaman(P.guncelleme))}</dd>
           </dl></div>
         ${gecmisKart(P)}
-        ${URETIMLI.includes(P.durum) && window.SPEK ? `<div class="kart" data-ek-odeme="${esc(P.id)}"></div>` : ""}
+        ${URETIMLI.includes(P.durum) && window.SPEK ? `<button class="dug" data-sp-sekme-ac="odeme">${ik("para")} Ödemeleri yönet</button>` : ""}
       </div></div>`;
-    window.SPEK?.odemeKart($("[data-ek-odeme]", pan));
+
   };
 
   // ---------------- sekme: üretim ----------------
@@ -784,10 +785,14 @@
     g.uretim = null;
     try { u?.kapat(); } catch (e) { console.error(e); }
   }
+  CIZ.odeme = (g, pan) => {
+    pan.innerHTML = `<section class="kart finans" data-ek-odeme="${esc(g.id)}">${S.iskelet(4)}</section>`;
+    window.SPEK.odemeKart(pan.firstElementChild);
+  };
   CIZ.uretim = (g, pan) => {
     uretimKapat(g);
     pan.innerHTML = '<div class="sp-p-uretim"></div>';
-    try { g.uretim = window.SPU.sekme(pan.firstElementChild, g.id, { projeYenile: () => yenile(g) }); }
+    try { g.uretim = window.SPU.sekme(pan.firstElementChild, g.id, { secilen: g.pay, projeYenile: () => yenile(g) }); g.pay = null; }
     catch (e) {
       console.error(e);
       pan.innerHTML = `<div class="kart">${S.bos("Üretim bölümü yüklenemedi", "Sayfayı yenile. Sorun sürerse sistem yöneticine haber ver.", "uyari")}</div>`;
@@ -996,7 +1001,7 @@
         <td class="sag sp-p-sayi"${kabul ? ` data-sp-tutar="${esc(a)}"` : ""}>${esc(para((kabul ? Math.min(sayiOku(v), Number(x.adet)) : Number(x.adet)) * (Number(x.birim_fiyat) || 0), b))}</td></tr>`;
     }).join("")}</tbody></table></div>` : "";
     return `<article class="sp-p-firma${d.durum === "geri_alindi" ? " sp-p-soluk" : ""}" style="--r:var(--sp-p${renkNo(d.sira)})" data-sp-davet="${d.id}">
-      <header class="sp-p-firma-bas"><div class="sp-p-firma-ad"><button type="button" class="sp-p-link" data-firma="${esc(d.firma_anahtar)}">${esc(d.firma_ad)}</button>
+      <header class="sp-p-firma-bas"><div class="sp-p-firma-ad">${logoK({ad:d.firma_ad, logo:d.logo})}<button type="button" class="sp-p-link" data-firma="${esc(d.firma_anahtar)}">${esc(d.firma_ad)}</button>
         <div class="sp-p-firma-alt">${S.davetCip(d.durum)}${d.durum === "geri_alindi" ? "" : rozet(d.kapasite)}${d.durum === "bekliyor" && d.cevap_son ? S.tarihCip(d.cevap_son, "Cevap") : ""}${d.cevap_tarih ? `<small>Cevap ${esc(S.zaman(d.cevap_tarih))}</small>` : ""}${giren ? `<small>${esc(giren)}</small>` : ""}${d.hesap_var ? `<span class="cip yesil">${ik("anahtar")} Portal hesabı var</span>` : ""}</div></div>
         <div class="sp-p-firma-dug">${dugmeler}</div></header>
       ${sonra ? `<div class="sp-p-sonra"><div class="sp-p-sonra-yazi">${ik("takvim")}<b>${d.baslar ? `${esc(tarihten(d.baslar))} sonra yapabilir` : "Başlama tarihi yazılmadı"}</b>${d.baslar ? sigarCip(P, d) : ""}</div>${acik ? `<button class="dug ana" type="button" data-sp-sonra-kabul="${d.id}">${ik("tik")} Tarihi kabul et</button>` : ""}</div>` : ""}
@@ -1042,6 +1047,9 @@
     }
     const m = atamaHarita(g), h = payHesap(g, m);
     pan.innerHTML = `<div class="sp-p-kons">
+      <div class="ortaklik"><strong>${ik("anlasma")} Konsorsiyum</strong>
+        <div>${l.filter(d => d.durum !== "geri_alindi").map((d,i) => `<button type="button" data-firma="${esc(d.firma_anahtar)}" style="--s:${Math.min(i,8)}">${logoK({ad:d.firma_ad,logo:d.logo})}<span>${esc(d.firma_ad)}</span>${d.durum === "kabul" ? ik("tik") : ""}</button>`).join("")}</div>
+      </div>
       <div class="kart"><div class="kart-bas"><h2 class="sp-p-h2">${iz.atama ? "İşi firmalara dağıt" : "İş dağılımı"}</h2><div class="sp-p-dugler">${iz.atama && kabulDavetler(g).length ? `<button class="dug kucuk" type="button" data-sp-oneri-dagilim>${ik("parilti")} Benim yerime dağıt</button>` : ""}${iz.davet ? `<button class="dug kucuk" type="button" data-sp-eylem="konsorsiyum">${ik("arti")} Firma ekle</button>` : ""}</div></div>
         <div class="sp-p-cubuklar" data-sp-cubuklar>${cubuklarHtml(g, h)}</div><div data-sp-yol>${yolHtml(g, h)}</div></div>
       <form class="sp-p-firmalar" data-sp-form="atama" novalidate>${l.map(d => davetKart(g, d, m)).join("")}</form>

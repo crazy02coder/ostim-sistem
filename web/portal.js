@@ -1097,10 +1097,16 @@
     function iskelet() {
       e.kap.innerHTML = `${geriHtml("#talepler", "Taleplerim")}
         <div data-b="ust" class="pt-yigin"></div>
+        <nav class="proje-yol" aria-label="Talep bölümleri">
+          <button type="button" data-hedef="t-uretim" hidden>${ik("fabrika")} Üretim ve teslimat</button>
+          <button type="button" data-hedef="t-odeme" hidden>${ik("para")} Ödemeler</button>
+          <button type="button" data-hedef="t-detay">${ik("belge")} Talep ve dosyalar</button>
+          <button type="button" data-hedef="t-mesajlar">${ik("sohbet")} Mesajlar</button>
+        </nav>
         <section class="kart pt-takip" id="t-uretim" aria-labelledby="t-uretim-b" hidden><div data-b="takip"></div></section>
         <div data-b="teklif" class="pt-yigin pt-teklif-yer"></div>
         <section class="kart" id="t-odeme" data-b="odeme" aria-label="Ödeme" hidden></section>
-        <div class="pt-detay-iz">
+        <div class="pt-detay-iz" id="t-detay">
           <div class="pt-detay-sol pt-yigin">
             <div data-b="govde" class="pt-yigin"></div>
             <section class="kart" aria-labelledby="t-dosya-b"><h2 id="t-dosya-b">Dosyalar</h2><div data-b="dosya" class="pt-dosya-yer"></div></section>
@@ -1112,6 +1118,14 @@
           <p class="kart-alt">Sorularınızı yazın; OSTİM ekibi buradan cevaplar.</p>
           <div data-b="sohbet"></div>
         </section>`;
+      $(".proje-yol",e.kap).onclick = ev => {
+        const dug = ev.target.closest("[data-hedef]");
+        if (!dug) return;
+        const hedef = $("#"+dug.dataset.hedef,e.kap);
+        hedef.tabIndex=-1;
+        hedef.focus({preventScroll:true});
+        hedef.scrollIntoView({block:"start",behavior:AZ.matches?"auto":"smooth"});
+      };
       e.kap.addEventListener("click", tikla);
     }
     // Üretim başlayınca ilerleyişi takip bölümü anlatır; eski adım çizelgesi onun yerini tekrar etmez
@@ -1179,6 +1193,8 @@
       window.SP3B?.tahminKart(b("tahmin"), T.id);
       ["ust", "teklif", "govde", "dosya", "yan"].forEach(n => S.canlandir(b(n)));
       $("#t-uretim", e.kap).hidden = !takip;
+      $('[data-hedef="t-uretim"]',e.kap).hidden=!takip;
+      $('[data-hedef="t-odeme"]',e.kap).hidden=b("odeme").hidden;
       if (takip) U.takip(b("takip"), T.uretim, { pid: T.id, yenile: () => { yukle(false, true); ozetGecikmeli(); } });   // kendi hareketini kendisi canlandırır
     }
     function uygula(t) {
@@ -1293,6 +1309,7 @@
       const onaysiz = o.bildirimler.filter(x => x.durum === "bekliyor").reduce((a, x) => a + x.tutar, 0);
       const oner = Math.max(0, (o.pesinat_kalan || o.kalan) - onaysiz);
       const satir = (ad, v, kopya) => v ? `<div><dt>${ad}</dt><dd>${esc(v)}${kopya ? ` <button type="button" class="dug kucuk hayalet" data-kopya="${esc(kopya)}">Kopyala</button>` : ""}</dd></div>` : "";
+      $('[data-hedef="t-odeme"]',e.kap).hidden=false;
       el.hidden = false;
       el.innerHTML = `<div class="kart-bas"><h2>Ödeme</h2><span class="cip ${bitti ? "yesil" : "amber"}">${bitti ? "Ödendi" : `${p(o.kalan)} kaldı`}</span></div>
         <p class="pt-metin">Toplam ${p(o.alinacak)}, ödenen ${p(o.alinan)}.${!bitti && o.pesinat_kalan > 0 ? ` Başlangıçta istenen (%${Number(o.pesinat_oran)}): <b>${p(o.pesinat_kalan)}</b>.` : ""}</p>
@@ -1490,6 +1507,7 @@
     function iskelet() {
       e.kap.innerHTML = `${geriHtml("#davetler", "Gelen projeler")}
         <div data-b="ust" class="pt-yigin"></div>
+        <section data-b="firma-odeme" class="kart firma-odeme" hidden></section>
         <div class="pt-hap" data-b="hap" hidden><button type="button" class="cip mavi" data-yenile>${ik("yenile")}Yeni değişiklikler var · Yenile</button></div>
         <div class="pt-detay-iz">
           <div class="pt-detay-sol pt-yigin">
@@ -1685,15 +1703,38 @@
         yerTutucu: "OSTİM'e mesajınızı yazın…",
       });
     }
+    let odemeSira=0;
+    async function firmaOdemesi(d) {
+      const el=b("firma-odeme"), sira=++odemeSira;
+      if (!el) return;
+      if (!d.pay || !uretimde(d)) { el.hidden=true; return; }
+      const bag = '<a class="bagla" href="#odemelerim">Tüm ödemeler</a>';
+      try {
+        const sonuc=await api("/api/portal/odemelerim");
+        if (!e.canli() || sira!==odemeSira) return;
+        const is=sonuc.isler.find(i=>Number(i.davet_id)===Number(id));
+        if(!is) { el.hidden=true; return; }
+        const tutar=n=>esc(S.para(n,is.para_birimi));
+        el.hidden=false;
+        const acik=el.querySelector("details")?.open;
+        el.innerHTML=`<div class="kart-bas"><h2>Proje ödemeleri</h2>${bag}</div>
+          <div class="ek-kutular">${[["İş bedeli",is.borc],["Ödenen",is.odenen],["Kalan alacak",is.kalan]].map(([a,v])=>`<div class="ek-kutu"><small>${a}</small><b>${tutar(v)}</b></div>`).join("")}</div>
+          ${is.odemeler.length ? `<details ${acik?"open":""}><summary>Ödeme geçmişi (${is.odemeler.length})</summary><ul class="pt-odeme-liste">${is.odemeler.map(o=>`<li><span>${esc(S.tarih(o.tarih))}</span><b>${tutar(o.tutar)}</b><small>${esc(o.aciklama||"")}</small></li>`).join("")}</ul></details>` : ""}`;
+      } catch {
+        if (e.canli() && sira===odemeSira) { el.hidden=false; el.innerHTML=`Ödeme bilgisi alınamadı. ${bag}`; }
+      }
+    }
     async function yukle(ilk, zorla = false) {
       let d;
       try { d = await api(`/api/portal/davet/${id}`); }
       catch (h) { if (ilk && e.canli()) { e.kap.innerHTML = geriHtml("#davetler", "Gelen projeler") + yuklemeHata(h); sayfaHazir(e, "Proje"); } return; }
       if (!e.canli()) return;
+      if (!ilk) firmaOdemesi(d);
       const im = imzaAl(d);
       if (!ilk && !zorla && im === imza) return;
       if (!ilk && !zorla && kirli) { bekleyenD = d; b("hap").hidden = false; return; }
       uygula(d, ilk);
+      if (ilk) firmaOdemesi(d);
     }
     function girdi(ev) {
       if (!ev.target.closest(".pt-cevap-form")) return;

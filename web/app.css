@@ -284,3 +284,34 @@ a.ek:hover{box-shadow:inset 0 0 0 1.5px var(--ink);transform:translateY(-1px)}
 .dil-sec select{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;font:650 .95rem/1 inherit;font-family:inherit;padding:0 2px;cursor:pointer;max-width:120px}
 .dil-sec select:focus{outline:none}
 @media (max-width:640px){.dil-sec{min-height:42px;padding:0 9px}.dil-sec select{font-size:.88rem;max-width:92px}}
+
+/* İlk soru ve konuşma alanı */
+body{--ink:#172033;--mute:#576277;--red:#d61c2d}
+body:not(.has-chat) .dock{bottom:clamp(0px,4vh,66px)}
+.motto{max-width:36rem;margin-bottom:18px}
+.motto p{letter-spacing:-.035em;line-height:1.14}
+.motto .motto-2{max-width:42ch;margin:10px auto 0}
+.oneriler{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:18px}
+.oneriler button,.gec-dug,.dil-sec{clip-path:none;border-radius:13px;background:#fff;border:1px solid #dce2ec;box-shadow:0 2px 4px #1b325607}
+.oneriler button{padding:10px 13px;min-height:40px;font-size:.86rem;font-weight:580;color:#37465e;transition:transform .16s,background-color .16s}
+.oneriler button:hover{background:#f2f6fc;transform:translateY(-2px)}
+.oneriler button:active{transform:scale(.98)}
+.has-chat .oneriler,body:not([data-state=idle]) .oneriler,.dock:has(#q:not(:placeholder-shown)) .oneriler{display:none}
+.bar .box{border-radius:19px;clip-path:none;box-shadow:inset 0 0 0 1px var(--bc),0 4px 8px #13234106,0 12px 36px #13234110}
+.bar .box:focus-within{box-shadow:inset 0 0 0 1px #6a809f,0 0 0 4px #42689a12}
+.bar .box:after,.gec-dug:after,.dil-sec:after{display:none}
+.bar .send,.bar .mic,.bar .attach{clip-path:none;border-radius:14px}
+.bar .mic{border-radius:18px;box-shadow:0 5px 15px #ce162329}
+.gecmis{box-shadow:-8px 0 28px #1d2d460d}
+.g-yeni,.g-alt button{border-radius:10px;clip-path:none}
+@media(max-width:650px){
+  .oneriler{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+  .oneriler button{white-space:nowrap;font-size:13px}
+  .motto p{font-size:1.4rem}
+  .motto .motto-2{font-size:.94rem}
+  .top .logo{max-width:29vw;object-fit:contain}
+  .top .dil-sec,.top .gec-dug{padding:5px 8px;gap:5px}
+}
+@media(max-height:700px){body:not(.has-chat) .dock{bottom:0}.oneriler{display:none}}
+@media(max-height:480px){.motto{display:none}}
+@media(prefers-reduced-motion:reduce){.oneriler button{transition:none}.oneriler button:hover{transform:none}}

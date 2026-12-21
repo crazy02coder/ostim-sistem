@@ -150,7 +150,7 @@
       const taranmis = k.arsiv && k.arsiv.sayfa > 1;
       return `<article class="kart gir vk-ist" style="--i:${i}">
         <div class="vk-kimlik">
-          <div class="vk-harf" aria-hidden="true">${esc(ISTIRAK_KISA[k.kod] || k.ad.charAt(0))}</div>
+          ${logoK({ad:k.ad,logo:k.logo || (guvenliUrl(k.web) ? new URL("/favicon.ico",k.web).href : "")}, true)}
           <div class="vk-ad"><h2>${esc(k.ad)}</h2><p>${esc(ISTIRAK_TUR[k.kod] || "")}</p></div>
           <div class="vk-baglanti">
             <a href="${esc(guvenliUrl(k.web))}" target="_blank" rel="noopener">${ik("web")} ${esc(k.web.replace(/^https?:\/\/(www\.)?/, ""))}</a>

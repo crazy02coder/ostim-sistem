@@ -20,7 +20,7 @@
   ];
   var LIMIT = { count: 3, size: 20 * 1024 * 1024, ext: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'png', 'jpg', 'jpeg', 'webp'] };
   var STATUS = { listening: 'Dinliyorum', thinking: 'Düşünüyorum', speaking: 'Cevabı okuyorum' };
-  var PLACE = "Sorunu yaz. Örnek: CNC yapan firmalar hangileri?";
+  var PLACE = "Sorunuzu yazın…";
   var SPEAKER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
   var FILE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>';
   var KALEM_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
@@ -206,6 +206,13 @@
   }
   form.addEventListener('submit', function (e) { e.preventDefault(); submitTyped(); });
   q.addEventListener('input', autosize);
+  $('.oneriler').addEventListener('click', function(e) {
+    var b = e.target.closest('[data-ornek]');
+    if (!b || state !== 'idle' || q.value.trim()) return;
+    q.value = b.dataset.ornek;
+    q.dispatchEvent(new Event('input', {bubbles:true}));
+    q.focus();
+  });
   q.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!sendBtn.disabled) submitTyped(); }
   });
@@ -927,7 +934,7 @@
   formGonder('#u-kayit', '/api/uye/kayit', girdi);
   formGonder('#u-giris', '/api/uye/giris', girdi);
   formGonder('#u-sil', '/api/uye/sil', function () { UYE = null; yeniSohbet(); benYukle(); });
-  try { if (innerWidth > 900 && localStorage.getItem('ostim-gecmis') !== '0') gecAc(true); } catch (e) {}
+  try { if (innerWidth > 900 && localStorage.getItem('ostim-gecmis') === '1') gecAc(true); } catch (e) {}
   benYukle();
 
   // önizleme: ?durum=thinking | listening | speaking, ?ornek=1 örnek sohbet

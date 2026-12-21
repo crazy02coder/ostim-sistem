@@ -391,6 +391,10 @@ def cv_liste(u: dict = Depends(_admin)):
             es.setdefault(e["cv_id"], []).append(e)
         l = [_cv_nesne(r, es.get(r["id"], [])) for r in c.execute("select * from cv order by id desc")]
         ist = [dict(r) for r in c.execute("select i.*, c.ad, c.meslek, c.telefon, c.eposta from istek i join cv c on c.id=i.cv_id order by i.durum desc, i.id desc")]
+    firmalar = M._index()
+    for cv in l:
+        for eslesme in cv["eslesmeler"]:
+            eslesme["logo"] = firmalar.get(eslesme.get("anahtar"), {}).get("logo", "")
     l.sort(key=lambda x: (x["uygun"] == 0, -x["id"]))
     return {"cvler": l, "istekler": ist, "tarama": dict(_TARA), "esik": ESIK, "acik_ilan": len(_ilanlar()[0])}
 

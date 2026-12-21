@@ -1831,6 +1831,10 @@ def panel_firmalar(q: str = "", kume: str = "", sektor: str = "", sertifika: str
         liste = [f for f in liste if f["detay_durum"] != "ok"]
     if sirala == "risk":
         liste.sort(key=lambda f: (-len(f["risk"]), _tr_sira(f["ad"])))
+    elif sirala == "ters":
+        liste.sort(key=lambda f: _tr_sira(f["ad"]), reverse=True)
+    elif sirala == "alan":
+        liste.sort(key=lambda f: (-len(f["alanlar"]), _tr_sira(f["ad"])))
     elif sirala == "kume":
         liste.sort(key=lambda f: (-len(f["kumeler"]), -len(f["alanlar"]), _tr_sira(f["ad"])))
     elif sirala == "sertifika":

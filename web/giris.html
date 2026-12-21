@@ -22,6 +22,13 @@ input:focus{outline:2px solid var(--red);outline-offset:-1px;border-color:transp
 button{width:100%;font:inherit;font-weight:700;padding:12px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer}
 button:disabled{opacity:.6;cursor:wait}
 .hata{min-height:20px;color:var(--red);font-size:13px;margin:12px 0 0}
+body{background:radial-gradient(ellipse at 45% 0,#33445e,transparent 70%),#111927;color:#182031}
+form{border:0;border-radius:22px;box-shadow:0 26px 76px #05091666;width:min(424px,92vw);padding:36px}
+.logo{letter-spacing:-.035em}
+input,button{border-radius:11px;min-height:46px}
+input:focus{outline:none;border-color:#3467a2;box-shadow:0 0 0 3px #3660aa1a}
+button{background:linear-gradient(150deg,#e72c36,#be1423)}
+button:hover{background:#b51927}
 </style>
 </head>
 <body>
@@ -29,7 +36,7 @@ button:disabled{opacity:.6;cursor:wait}
   <div class="logo"><b>O</b>STİM</div>
   <p class="alt">Yönetim paneli</p>
   <label for="ad">Kullanıcı adı</label>
-  <input id="ad" name="ad" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+  <input id="ad" name="ad" autocomplete="username" autocapitalize="none" spellcheck="false" required>
   <label for="sifre">Şifre</label>
   <input id="sifre" name="sifre" type="password" autocomplete="current-password" required>
   <button id="b" type="submit">Giriş yap</button>

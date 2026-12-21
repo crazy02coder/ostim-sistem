@@ -197,6 +197,7 @@ def istirakler():
             fd = re.compile(i["firma"])     # stricter than the news pattern: must be the subsidiary's own record
             fa = next((f["anahtar"] for f in F.values() if fd.search(_katla(f["ad"]))), "")
             kart["firma"] = fa
+            kart["logo"] = F.get(fa, {}).get("logo", "")
             kart["arsiv"] = None
             if sc:
                 s = sc.execute("select site, sayfa, bitis from site where site in (?,?,?,?) order by sayfa desc limit 1",

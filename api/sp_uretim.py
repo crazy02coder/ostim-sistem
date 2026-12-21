@@ -242,7 +242,9 @@ def erken_bitis(rs: list[dict], teslim: str | None) -> str | None:
     return son if son and son < teslim else None
 
 
-def proje_nesnesi(c, pr: dict, rs: list[dict], sira: dict, hesaplar: set, yedekler: dict) -> dict:
+def proje_nesnesi(c, pr: dict, rs: list[dict], sira: dict, hesaplar: set, yedekler: dict, firmalar: dict | None = None) -> dict:
+    if firmalar is None:
+        firmalar = V.M._index() if rs else {}
     m, s = musteri_tarihi(c, pr), I.sahip_kisa(c, pr)
     en_kotu = min(rs, key=lambda r: (KOTU[r["durum"]], r["soz"] or "9999")) if rs else None
     say = {d: 0 for d in KOTU}
@@ -259,8 +261,8 @@ def proje_nesnesi(c, pr: dict, rs: list[dict], sira: dict, hesaplar: set, yedekl
             "erken_bitis": erken_bitis(rs, m["teslim"]),
             "oran": oran_hesapla(rs), "uretim_durum": en_kotu["durum"] if en_kotu else "yolunda",
             "neden": en_kotu["neden"] if en_kotu else "Bu projede firmalara pay verilmemiş.",
-            "paylar": [pay_dis(r, True, sira.get(r["davet_id"], 0), r["firma_anahtar"] in hesaplar,
-                               yedekler.get((r["davet_id"], r["kalem_id"]))) for r in rs],
+            "paylar": [dict(pay_dis(r, True, sira.get(r["davet_id"], 0), r["firma_anahtar"] in hesaplar,
+                               yedekler.get((r["davet_id"], r["kalem_id"]))), logo=firmalar.get(r["firma_anahtar"], {}).get("logo", "")) for r in rs],
             "say": {"toplam": len(rs), **say},
             "hepsi_teslim": pr["durum"] == "uretimde" and bool(rs) and all(r["asama"] == "teslim" for r in rs),
             "yedek_acik": sum(1 for r in rs if (r["davet_id"], r["kalem_id"]) in yedekler),
@@ -276,7 +278,8 @@ def pano(c) -> dict:
     for r in satirlar(c):
         gruplar.setdefault(r["proje_id"], []).append(r)
     sira, hesaplar, yedekler = siralar(c), I.aktif_hesaplar(c), acik_yedekler(c)
-    ls = [proje_nesnesi(c, pr, gruplar.get(pr["id"], []), sira, hesaplar, yedekler) for pr in projeler]
+    firmalar = V.M._index() if gruplar else {}
+    ls = [proje_nesnesi(c, pr, gruplar.get(pr["id"], []), sira, hesaplar, yedekler, firmalar) for pr in projeler]
     ls.sort(key=lambda p: (p["durum"] == "tamamlandi", KOTU[p["uretim_durum"]], p["musteri_teslim"] or "9999", p["id"]))
     acik = [p for p in ls if p["durum"] == "uretimde"]
     return {"projeler": ls, "ozet": {
