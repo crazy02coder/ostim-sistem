@@ -137,3 +137,12 @@
   .ka-kume small{font-size:17px}
   .ka-ana b{font-size:23px}
 }
+/* Live view */
+.ka-canli[hidden],.ka-alan[hidden],.ka-alt a[hidden]{display:none}
+.ka-canli .ag-kap{height:clamp(510px,70dvh,860px);border-width:1px 0;border-radius:0;clip-path:none;
+  background:radial-gradient(circle,var(--cizgi) .8px,transparent 1px) center/22px 22px,radial-gradient(ellipse,var(--mavi-z),transparent 72%),var(--plaka-2)}
+.ka-canli canvas{touch-action:none}
+.ka-canli canvas:active{cursor:grabbing}
+.ka-lejant{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 18px;font-size:13px;color:var(--sis);border-bottom:1px solid var(--cizgi-2)}
+.ka-lejant i{display:inline-block;box-sizing:border-box;width:15px;height:15px;border-radius:50%;margin-right:7px;vertical-align:-3px;background:#fff;border:2px solid var(--sis-2)}
+.ka-lejant .anahtar{margin-left:auto}

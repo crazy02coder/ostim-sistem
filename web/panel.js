@@ -657,8 +657,219 @@ function agListe(kap, gruplar, kodlar) {
   ciz();
 }
 
+// Live cluster network: logos and names on a force layout that keeps drifting; bridge firms carry dots between their clusters.
+// sec(kod|null): a cluster was focused or released, cift(kod): the shared-firm badge between the focused cluster and this one
+function agKur(kap, veri, temaKutu, sec, cift) {
+  const cv = document.createElement("canvas");
+  kap.prepend(cv);
+  const ctx = cv.getContext("2d"), ip = $(".ag-ip", kap), YAZI = "'Mona Sans', sans-serif";
+  let W = 0, H = 0, gw = 0, gh = 0, taban = 1, zoom = 1, px = 0, py = 0, raf = 0, alfa = 1;
+  let uzerinde = null, odak = null, tut = null, temaGoster = true, rozetler = [], renk = {};
+  const resim = (src, yedek) => {
+    const r = new Image(); r.referrerPolicy = "no-referrer";
+    r.onerror = () => { if (yedek) { r.src = yedek; yedek = ""; } };
+    r.src = src; return r;
+  };
+  const N = veri.dugumler.map((d, i) => {
+    const n = { ...d, x: 0, y: 0, vx: 0, vy: 0, faz: i * 2.4, r: d.tur === "kume" ? 50 : d.tur === "tema" ? 34 : 19 };
+    if (d.tur !== "tema") {
+      const t = document.createElement("template");
+      t.innerHTML = d.tur === "kume" ? kumeLogo(d.id.slice(2)) : logoK(d);
+      const im = t.content.querySelector("img"), src = im?.getAttribute("src");
+      if (src) n.logo = resim(src, im.dataset.yedek || "");
+    }
+    if (d.tur === "firma") {
+      const k = d.ad.split(/\s+/), kisa = k.slice(0, 2).join(" ");
+      n.kisa = kisa.length > 18 ? kisa.slice(0, 17) + "…" : kisa;
+      n.harf = bastaHarf(d.ad);
+    }
+    return n;
+  });
+  const M = new Map(N.map(n => [n.id, n]));
+  const L = veri.baglar.map(b => ({ a: M.get(b.a), b: M.get(b.b), w: b.w })).filter(l => l.a && l.b);
+  const kom = new Map(N.map(n => [n, new Set([n])]));
+  L.forEach(l => { kom.get(l.a).add(l.b); kom.get(l.b).add(l.a); });
+  const kumeler = N.filter(n => n.tur === "kume");
+  // number of firms two clusters share
+  const ortak = (a, b) => [...kom.get(a)].filter(n => n.tur === "firma" && kom.get(b).has(n)).length;
+  const gorunur = n => temaGoster || n.tur !== "tema";
+  const renkOku = () => { const s = getComputedStyle(document.documentElement); ["--murekkep", "--kirmizi", "--sis-2", "--cizgi", "--amber-c", "--plaka", "--sis", "--mavi"].forEach(k => renk[k] = s.getPropertyValue(k).trim()); };
+  renkOku();
+  const boyut = () => {
+    const r = kap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    if (!r.width) return;
+    const ilk = !W;
+    W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr;
+    taban = Math.min(1, Math.max(.58, W / 1350)); gw = W / taban; gh = H / taban;
+    if (ilk) {
+      kumeler.forEach((n, i) => { const a = i / kumeler.length * Math.PI * 2 - Math.PI / 2; n.x = gw / 2 + Math.cos(a) * gw * .32; n.y = gh / 2 + Math.sin(a) * gh * .32; });
+      N.filter(n => n.tur !== "kume").forEach(n => { n.x = gw / 2 + (Math.random() - .5) * gw * .5; n.y = gh / 2 + (Math.random() - .5) * gh * .5; });
+      if (AZ_HAREKET) for (let i = 0; i < 400; i++) adim();
+    }
+    alfa = Math.max(alfa, .5);
+  };
+  const guc = n => n.tur === "kume" ? 5200 : n.tur === "tema" ? 1100 : 620;
+  function adim() {
+    const V = N.filter(gorunur);
+    for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
+      const a = V[i], b = V[j], dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy || .01, d = Math.sqrt(d2);
+      const f = (guc(a) + guc(b)) / d2, fx = dx / d * f, fy = dy / d * f;
+      a.vx -= fx; a.vy -= fy; b.vx += fx; b.vy += fy;
+      const min = a.r + b.r + 20;                         // leaves room for the name under each node
+      if (d < min) { const it = (min - d) / d * .5; if (a !== tut?.n) { a.x -= dx * it; a.y -= dy * it; } if (b !== tut?.n) { b.x += dx * it; b.y += dy * it; } }
+    }
+    L.forEach(l => {
+      if (!gorunur(l.a)) return;
+      const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - (l.a.tur === "tema" ? 210 : 135)) * .03;
+      l.a.vx += dx / d * f; l.a.vy += dy / d * f; l.b.vx -= dx / d * f; l.b.vy -= dy / d * f;
+    });
+    V.forEach(n => {
+      n.vx += (gw / 2 - n.x) * .004; n.vy += (gh / 2 - n.y) * .008;
+      if (n === tut?.n) { n.vx = n.vy = 0; return; }
+      n.vx *= .55; n.vy *= .55;
+      n.x = Math.max(n.r + 14, Math.min(gw - n.r - 14, n.x + n.vx * alfa));
+      n.y = Math.max(n.r + 8, Math.min(gh - n.r - 28, n.y + n.vy * alfa));
+    });
+    alfa = Math.max(0, alfa * .986);
+  }
+  const yaz = (s, x, y, font, r) => {
+    ctx.font = `${font} ${YAZI}`; ctx.lineWidth = 3.5; ctx.lineJoin = "round";
+    ctx.strokeStyle = renk["--plaka"]; ctx.strokeText(s, x, y);
+    ctx.fillStyle = r; ctx.fillText(s, x, y);
+  };
+  const logo = (n, en, boy) => {
+    if (!(n.logo?.complete && n.logo.naturalWidth)) return false;
+    const o = Math.min(en / n.logo.naturalWidth, boy / n.logo.naturalHeight), w = n.logo.naturalWidth * o, h = n.logo.naturalHeight * o;
+    ctx.drawImage(n.logo, n.x - w / 2, n.y - h / 2, w, h);
+    return true;
+  };
+  const ciz = t => {
+    const dpr = window.devicePixelRatio || 1, k = taban * zoom, secili = uzerinde || odak, ks = secili && kom.get(secili);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.translate(px, py); ctx.scale(k, k);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    L.forEach(l => {
+      if (!gorunur(l.a)) return;
+      const tema = l.a.tur === "tema", vurgu = secili && (l.a === secili || l.b === secili), r = l.a.risk ? renk["--kirmizi"] : tema ? renk["--amber-c"] : renk["--mavi"];
+      ctx.strokeStyle = vurgu ? r : renk["--sis-2"];
+      ctx.globalAlpha = vurgu ? .9 : secili ? .1 : .38;
+      ctx.lineWidth = (vurgu ? 1.2 : 0) + (tema ? Math.min(3.5, 1 + Math.log2(1 + l.w) * .4) : 1.3);
+      ctx.setLineDash(tema ? [5, 5] : []); ctx.lineDashOffset = AZ_HAREKET ? 0 : -t / 70;
+      ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
+      if (!AZ_HAREKET && !tema && (!secili || vurgu)) {
+        const p = (t / 2600 + l.a.faz) % 1;
+        ctx.globalAlpha = 1; ctx.fillStyle = r;
+        ctx.beginPath(); ctx.arc(l.a.x + (l.b.x - l.a.x) * p, l.a.y + (l.b.y - l.a.y) * p, vurgu ? 3.6 : 2.3, 0, 7); ctx.fill();
+      }
+    });
+    ctx.setLineDash([]);
+    rozetler = [];
+    if (odak) kumeler.forEach(b => {
+      const n = b === odak ? 0 : ortak(odak, b);
+      if (!n) return;
+      ctx.globalAlpha = .55; ctx.strokeStyle = renk["--mavi"]; ctx.lineWidth = Math.min(9, 3 + Math.sqrt(n));
+      ctx.beginPath(); ctx.moveTo(odak.x, odak.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      rozetler.push({ b, n, x: (odak.x + b.x) / 2, y: (odak.y + b.y) / 2, en: 0 });
+    });
+    N.filter(gorunur).forEach(n => {
+      const soluk = ks && !ks.has(n) && !(odak && n.tur === "kume");
+      ctx.globalAlpha = soluk ? .18 : 1;
+      if (n.tur === "tema") {
+        ctx.font = `650 13px ${YAZI}`; const en = ctx.measureText(n.ad).width + 22;
+        ctx.fillStyle = renk["--plaka"]; ctx.strokeStyle = renk["--amber-c"]; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(n.x - en / 2, n.y - 14, en, 28, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = renk["--murekkep"]; ctx.fillText(n.ad, n.x, n.y + 1);
+        return;
+      }
+      const kume = n.tur === "kume", r = n.r + (n === uzerinde ? 3 : 0);
+      if (n.risk && !AZ_HAREKET) {
+        const p = (t / 1600) % 1;
+        ctx.globalAlpha *= 1 - p; ctx.strokeStyle = renk["--kirmizi"]; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(n.x, n.y, r + 2 + p * 13, 0, 7); ctx.stroke(); ctx.globalAlpha = soluk ? .18 : 1;
+      }
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = n.risk ? renk["--kirmizi"] : n === odak ? renk["--mavi"] : kume ? renk["--murekkep"] : renk["--sis-2"];
+      ctx.lineWidth = n === odak ? 6 : kume ? 3.5 : n.risk ? 2.5 : 1.6;
+      ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.fill(); ctx.stroke();
+      if (!logo(n, r * 1.55, r * (kume ? .95 : 1.1))) { ctx.fillStyle = "#231f20"; ctx.font = `700 ${kume ? 18 : 12}px ${YAZI}`; ctx.fillText(kume ? n.ad : n.harf, n.x, n.y + 1); }
+      if (kume) yaz(`${n.ad} · ${fmt.sayi(n.n)} üye`, n.x, n.y + r + 13, "720 15px", renk["--murekkep"]);
+      else if (k > .7 || (ks && !soluk)) yaz(n.kisa, n.x, n.y + r + 9, "600 11px", n.risk ? renk["--kirmizi"] : renk["--sis"]);
+    });
+    ctx.globalAlpha = 1;
+    rozetler.forEach(q => {
+      const s = q.n + " ortak firma";
+      ctx.font = `700 13px ${YAZI}`; q.en = ctx.measureText(s).width + 22;
+      ctx.fillStyle = renk["--mavi"]; ctx.beginPath(); ctx.roundRect(q.x - q.en / 2, q.y - 14, q.en, 28, 14); ctx.fill();
+      ctx.fillStyle = renk["--plaka"]; ctx.fillText(s, q.x, q.y + 1);
+    });
+  };
+  const dongu = t => {
+    if (W && kap.offsetParent) {
+      if (alfa > .004 || tut?.n) adim();
+      // slow drift; stops under the pointer so a node is easy to hit
+      if (!AZ_HAREKET && !uzerinde && !tut) N.forEach(n => { n.x += Math.cos(t / 1300 + n.faz) * .13; n.y += Math.sin(t / 1500 + n.faz) * .13; });
+      ciz(t);
+    }
+    raf = requestAnimationFrame(dongu);
+  };
+  const konum = e => { const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, k = taban * zoom; return { sx, sy, x: (sx - px) / k, y: (sy - py) / k }; };
+  const rozetBul = p => rozetler.find(q => Math.abs(p.x - q.x) < q.en / 2 && Math.abs(p.y - q.y) < 16);
+  const bul = p => { let en = null, ed = 1e9; N.filter(gorunur).forEach(n => { const d = Math.hypot(n.x - p.x, n.y - p.y); if (d < n.r + 6 && d < ed) { en = n; ed = d; } }); return en; };
+  const yakinlas = (carpan, sx = W / 2, sy = H / 2) => {
+    const z = Math.min(4, Math.max(.6, zoom * carpan)), o = z / zoom;
+    px = sx - (sx - px) * o; py = sy - (sy - py) * o; zoom = z;
+  };
+  const odakla = n => { odak = n; };
+  cv.addEventListener("pointermove", e => {
+    const p = konum(e);
+    if (tut) {
+      if (!tut.oynadi && Math.hypot(p.sx - tut.sx, p.sy - tut.sy) < 5) return;
+      tut.oynadi = true; ip.style.opacity = 0;
+      if (tut.n) { tut.n.x = p.x; tut.n.y = p.y; alfa = Math.max(alfa, .25); }
+      else { px = tut.px + p.sx - tut.sx; py = tut.py + p.sy - tut.sy; }
+      return;
+    }
+    const q = rozetBul(p), n = uzerinde = q ? null : bul(p);
+    cv.classList.toggle("isaret", !!(n || q));
+    if (n) {
+      const uye = [...kom.get(n)].filter(x => x.tur === "kume" && x !== n).map(x => esc(x.ad)).join(", ");
+      ip.innerHTML = n.tur === "kume" ? `<b>${esc(n.uzun)}</b><br>${fmt.sayi(n.n)} üye. Ortak firmalarını görmek için basın.`
+        : n.tur === "tema" ? `<b>${esc(n.ad)}</b><br>Ortak yetenek: ${uye}` : `<b>${esc(n.ad)}</b><br>${n.risk ? "İlanı çıkan firma" : "Köprü firma"}: ${uye}. Kartı açmak için basın.`;
+      ip.style.left = Math.max(4, Math.min(W - 290, p.sx + 14)) + "px"; ip.style.top = Math.min(H - 80, p.sy + 14) + "px"; ip.style.opacity = 1;
+    } else ip.style.opacity = 0;
+  });
+  cv.addEventListener("pointerleave", () => { if (!tut) uzerinde = null; ip.style.opacity = 0; });
+  cv.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button) return;
+    const p = konum(e), q = rozetBul(p);
+    tut = { n: q ? null : bul(p), q, sx: p.sx, sy: p.sy, px, py, oynadi: false };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointerup", e => {
+    const s = tut; tut = null;
+    if (e.pointerType !== "mouse") { uzerinde = null; ip.style.opacity = 0; }
+    if (!s || s.oynadi) return;
+    if (s.q) cift(s.q.b.id.slice(2));
+    else if (!s.n) { odakla(null); sec(null); }
+    else if (s.n.tur === "firma") firmaAc({ anahtar: s.n.anahtar });
+    else if (s.n.tur === "tema") location.hash = "#firmalar?q=" + encodeURIComponent(s.n.ad.split(" ")[0]);
+    else { odakla(s.n === odak ? null : s.n); sec(odak ? odak.id.slice(2) : null); }
+  });
+  cv.addEventListener("pointercancel", () => { tut = null; });
+  cv.addEventListener("wheel", e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const p = konum(e); yakinlas(Math.exp(-e.deltaY / 200), p.sx, p.sy); }, { passive: false });
+  temaKutu.onchange = () => { temaGoster = temaKutu.checked; alfa = .6; };
+  const ro = new ResizeObserver(boyut); ro.observe(kap);
+  const mo = new MutationObserver(renkOku); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
+  boyut();
+  raf = requestAnimationFrame(dongu);
+  return {
+    odakla: kod => odakla(kod ? M.get("k:" + kod) || null : null),
+    zoom: yon => { if (yon) yakinlas(1.25 ** yon); else { zoom = 1; px = py = 0; alfa = .8; } },
+    kapat: () => { cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); },
+  };
+}
+
 GORUNUM.ag = async (sec,p) => {
-  const bas = `<div class="bas"><div><h1>Gizli küme ağı</h1><p>Kümeyi merkeze almak için logosuna, ortak firmaları açmak için bağlantıdaki sayıya dokunun.</p></div></div>`;
+  const bas = `<div class="bas"><div><h1>Gizli küme ağı</h1><p>Kümeleri birbirine bağlayan firmalar ve ortak yetenekler. Bir kümeye basınca diğer kümelerle ortak firma sayıları görünür.</p></div></div>`;
   sec.innerHTML = bas + isk(5);
   const {dugumler,baglar} = await api("/api/panel/ag");
   const veri = new Map(dugumler.map(d=>[d.id,{...d,kod:d.id.slice(2),uyeler:new Map()}]));
@@ -667,11 +878,15 @@ GORUNUM.ag = async (sec,p) => {
   const ks = tum.filter(d=>d.tur==="kume").sort((a,b)=>b.n-a.n);
   if (!ks.length) {sec.innerHTML=bas+bosDurum("Küme kaydı yok.");return;}
   let merkez=ks.find(d=>d.kod===p.k)||ks[0], mod="ag", es=null, sayfa=0;
-  const modlar = {ag:"Kümeler",firma:"Köprü firmalar",tema:"Yetenekler",risk:"Radar"};
+  const modlar = {ag:"Canlı ağ",firma:"Köprü firmalar",tema:"Yetenekler",risk:"Radar"};
   sec.innerHTML=bas+`<div class="ka-harita">
     <div class="ka-ust"><div class="ka-mod" role="group" aria-label="Ağ görünümü">
       ${Object.entries(modlar).map(([k,ad])=>`<button data-mod="${k}">${ad}</button>`).join("")}</div>
       <div class="ka-zoom"><button aria-label="Uzaklaştır" data-zoom="-1">−</button><button data-zoom="0" title="Yerleşimi sıfırla">Sığdır</button><button aria-label="Yakınlaştır" data-zoom="1">+</button></div></div>
+    <div class="ka-canli"><div class="ag-kap"><div class="ag-ip"></div></div>
+      <div class="ka-lejant"><span><i style="border-color:var(--murekkep);border-width:3px"></i>Küme</span><span><i></i>Köprü firma: birden çok kümeye üye</span>
+        <span><i style="border-color:var(--kirmizi)"></i>İlanı çıkan firma</span><span><i style="border-color:var(--amber-c);border-radius:4px"></i>Ortak yetenek</span>
+        <label class="anahtar"><input type="checkbox" checked> Yetenekler</label></div></div>
     <div class="ka-detay" hidden><button class="dug kucuk" data-geri>← Ağa dön</button>
       <b></b><input class="g" type="search" aria-label="Ağda ara"><div class="ka-say"><button data-yon="-1" aria-label="Önceki">‹</button><span></span><button data-yon="1" aria-label="Sonraki">›</button></div></div>
     <div class="ka-alan" role="group" aria-label="Etkileşimli küme ağı">
@@ -682,6 +897,7 @@ GORUNUM.ag = async (sec,p) => {
     <div class="ka-alt"><span aria-live="polite"></span><a></a></div></div>`;
   const alan=$(".ka-alan",sec), sahne=$(".ka-sahne",sec), noktalar=$(".ka-noktalar",sec);
   const detay=$(".ka-detay",sec), ara=$("input",detay), alt=$(".ka-alt",sec);
+  let canli=null, odakta=!!p.k;
   let noktalarVeri=[], hatlar=[], oran=1, zoom=1, x=0,y=0, dar=false, surukle=null;
   function tasi() {
     sahne.style.transform=`translate(${x}px,${y}px) scale(${oran*zoom})`;
@@ -697,26 +913,37 @@ GORUNUM.ag = async (sec,p) => {
       n.el.style.left=n.x+"px"; n.el.style.top=n.y+"px";
     }
     const m=noktalarVeri[0];
-    for (const {n,hat,etiket} of hatlar) {
+    for (const {n,hat} of hatlar) {
       const dx=n.x-m.x,dy=n.y-m.y,uz=Math.hypot(dx,dy)||1;
       const bas=m.r+8, son=uz-n.r-8;
       hat.setAttribute("d",son>bas ? `M${m.x+dx*bas/uz} ${m.y+dy*bas/uz} L${m.x+dx*son/uz} ${m.y+dy*son/uz}` : "");
-      if (etiket) {
-        etiket.style.left=(m.x+dx*(bas+son)/(2*uz))+"px";
-        etiket.style.top=(m.y+dy*(bas+son)/(2*uz))+"px";
-      }
     }
   }
   function ac(tur,hedef=null) {
     mod=tur;es=hedef;sayfa=0;ara.value="";
-    boyut();ciz();
+    ciz();
   }
   function ciz() {
     surukle=null;
-    const harita=mod==="ag", k=merkez.kod, q=kucuk(ara.value.trim());
+    const harita=mod==="ag";
+    $$("[data-mod]",sec).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mod===mod)));
+    $(".ka-canli",sec).hidden=!harita;
+    alan.hidden=harita;
+    if(harita) {
+      detay.hidden=true;
+      const kopru=[...tum].filter(d=>d.tur==="firma"&&d.n>1&&d.uyeler.has(merkez.kod)).length;
+      $("span",alt).textContent=odakta ? `${merkez.uzun}: ${fmt.sayi(merkez.n)} üye, ${fmt.sayi(kopru)} köprü firma. Sayıya basınca ortak firmalar açılır, boş alana basınca seçim kalkar.` :
+        "Sürükleyin, yakınlaştırın. Üstüne gelince yalnız o düğümün bağları kalır.";
+      $("a",alt).hidden=!odakta;
+      $("a",alt).href="#kumeler?k="+encodeURIComponent(merkez.kod);
+      $("a",alt).textContent="Küme sayfası ↗";
+      canli?.odakla(odakta?merkez.kod:null);
+      return;
+    }
+    boyut();
+    const k=merkez.kod, q=kucuk(ara.value.trim());
     const bagli=tum.filter(d=>d.uyeler.has(k));
-    const ortak=bagli.filter(d=>d.tur==="firma" && d.n>1);
-    const liste=harita ? ks.filter(d=>d!==merkez) : bagli.filter(d=>{
+    const liste=bagli.filter(d=>{
       if (es && !d.uyeler.has(es.kod)) return false;
       if (!(mod==="risk" ? d.risk : mod==="tema" ? d.tur==="tema" : d.tur==="firma" && d.n>1)) return false;
       return !q || kucuk([d.ad,...[...d.uyeler.keys()].map(kumeAd)].join(" ")).includes(q);
@@ -724,17 +951,16 @@ GORUNUM.ag = async (sec,p) => {
     const adet=Math.max(1,Math.ceil(liste.length/6));
     sayfa=Math.min(adet-1,Math.max(0,sayfa));
     const cevre=liste.slice(sayfa*6,sayfa*6+6);
-    $$("[data-mod]",sec).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mod===mod)));
-    detay.hidden=harita;
+    detay.hidden=false;
     $("b",detay).textContent=kumeAd(k)+(es?" ↔ "+kumeAd(es.kod):"")+" · "+liste.length+" sonuç";
     ara.placeholder=mod==="tema"?"Yetenek ara":"Firma veya küme ara";
     $(".ka-say",detay).hidden=adet===1;
     $(".ka-say span",detay).textContent=`${sayfa+1} / ${adet}`;
     $('[data-yon="-1"]',detay).disabled=!sayfa;
     $('[data-yon="1"]',detay).disabled=sayfa===adet-1;
-    $("span",alt).textContent=harita ? "↔ Ortak firma  ·  Düğümleri veya boş alanı sürükleyebilirsiniz." :
-      mod==="risk" ? "İlanlarla ad eşleşmesi bulunan firmalar. Doğrulamak için firma kartını açın." :
+    $("span",alt).textContent=mod==="risk" ? "İlanlarla ad eşleşmesi bulunan firmalar. Doğrulamak için firma kartını açın." :
       mod==="tema" ? "Yeteneklerdeki sayılar faaliyet kayıtlarını gösterir." : "Firma kartını açmak için adına dokunun.";
+    $("a",alt).hidden=false;
     $("a",alt).href="#kumeler?k="+encodeURIComponent(k);
     $("a",alt).textContent=merkez.uzun+" ↗";
     const g=$("svg g",sahne);
@@ -743,9 +969,9 @@ GORUNUM.ag = async (sec,p) => {
     function ekle(d,i) {
       const ana=i<0, kume=d.tur==="kume", firma=d.tur==="firma";
       const aci=ana?0:i/cevre.length*2*Math.PI+(dar?Math.PI/6:0);
-      const r=ana?102:kume?80:96;
+      const r=ana?102:96;
       const el=document.createElement("button");
-      el.className="ka-dugum "+(ana?"ka-ana":kume?"ka-kume":firma?"ka-firma":"ka-tema");
+      el.className="ka-dugum "+(ana?"ka-ana":firma?"ka-firma":"ka-tema");
       el.style.width=el.style.height=2*r+"px";
       const n={el,r,x:ana?0:Math.cos(aci)*(dar?218:440),y:ana?0:Math.sin(aci)*(dar?332:278)};
       if(dar && !ana) {
@@ -755,11 +981,8 @@ GORUNUM.ag = async (sec,p) => {
       noktalarVeri.push(n);
       if(kume) {
         el.innerHTML=`${kumeLogo(d.kod)}<b>${esc(kumeAd(d.kod))}</b><small>${fmt.sayi(d.n)} üye</small>`;
-        el.setAttribute("aria-label",d.uzun+", "+d.n+" üye, "+(ana?"küme sayfasını aç":"merkeze al"));
-        el.onclick=()=>{
-          if(ana) location.hash="#kumeler?k="+encodeURIComponent(k);
-          else {merkez=d;hashYaz("ag",{k:d.kod});ac("ag");}
-        };
+        el.setAttribute("aria-label",d.uzun+", "+d.n+" üye, "+"küme sayfasını aç");
+        el.onclick=()=>{location.hash="#kumeler?k="+encodeURIComponent(k);};
       } else {
         el.innerHTML=`${firma?logoK(d):ik("ag")}<b>${esc(d.ad)}</b>
           <small>${esc([...d.uyeler.keys()].map(t=>KUME_KOD[t]||kumeAd(t)).join(" · "))}</small>
@@ -771,22 +994,11 @@ GORUNUM.ag = async (sec,p) => {
       }
       noktalar.append(el);
       if(ana) return;
-      const ortaklar=kume ? ortak.filter(f=>f.uyeler.has(d.kod)) : [];
       const hat=document.createElementNS("http://www.w3.org/2000/svg","path");
-      hat.setAttribute("class",kume&&!ortaklar.length?"ka-yok":"ka-hat");
-      hat.style.strokeWidth=String(Math.min(5,2+Math.sqrt(ortaklar.length)/2));
+      hat.setAttribute("class","ka-hat");
+      hat.style.strokeWidth="2";
       g.append(hat);
-      let etiket=null;
-      if(kume) {
-        etiket=document.createElement("button");
-        etiket.className="ka-etiket";
-        etiket.textContent=ortaklar.length+(dar?"":" firma");
-        etiket.disabled=!ortaklar.length;
-        etiket.setAttribute("aria-label",kumeAd(k)+" ve "+kumeAd(d.kod)+", "+ortaklar.length+" ortak firma");
-        etiket.onclick=()=>ac("firma",d);
-        noktalar.append(etiket);
-      }
-      hatlar.push({n,hat,etiket});
+      hatlar.push({n,hat});
     }
     ekle(merkez,-1);cevre.forEach(ekle);
     if(!cevre.length) noktalar.insertAdjacentHTML("beforeend",'<div class="ka-bos">Eşleşen kayıt yok</div>');
@@ -798,6 +1010,7 @@ GORUNUM.ag = async (sec,p) => {
   ara.oninput=()=>{sayfa=0;boyut();ciz();};
   $$("[data-zoom]",sec).forEach(b=>b.onclick=()=>{
     const yon=Number(b.dataset.zoom);
+    if(mod==="ag"){canli.zoom(yon);return;}
     if(!yon){boyut();ciz();return;}
     const yeni=Math.min(3,Math.max(.6,zoom*1.25**yon));
     x*=yeni/zoom;y*=yeni/zoom;zoom=yeni;tasi();
@@ -833,14 +1046,20 @@ GORUNUM.ag = async (sec,p) => {
       x+=(a.left+a.right-b.left-b.right)/2;y+=(a.top+a.bottom-b.top-b.bottom)/2;tasi();
     }
   };
-  boyut();ciz();
+  canli=agKur($(".ag-kap",sec),{dugumler,baglar},$(".ka-lejant input",sec),kod=>{
+    odakta=!!kod;
+    if(kod) merkez=ks.find(d=>d.kod===kod);
+    hashYaz("ag",kod?{k:kod}:{});ciz();
+  },kod=>ac("firma",ks.find(d=>d.kod===kod)));
+  ciz();
   const gozcu=new ResizeObserver(()=>{
+    if(!alan.clientWidth) return;
     const eskiDar=dar;
     boyut();
     if(eskiDar!==dar) ciz();
   });
   gozcu.observe(alan);
-  return ()=>gozcu.disconnect();
+  return ()=>{gozcu.disconnect();canli.kapat();};
 };
 // ---------------- kırılgan halkalar ----------------
 GORUNUM.kirilgan = async sec => {
