@@ -9,8 +9,8 @@
 
   // ---------------- CV bul: bir firma için adaylar (firma penceresi ve CV sayfası) ----------------
   function adayHtml(r) {
-    if (!r.adaylar.length) return `<p class="kucuk">${r.havuz ? "Havuzda bu işe uyan CV yok." : "Havuzda henüz taranmış CV yok. Önce CV havuzu sayfasından yükle."}</p>`;
-    return `<p class="kucuk" style="margin:0 0 6px">${esc(r.kaynak)} esas alındı.${r.ai ? "" : " Yapay zekâ şu an cevap vermedi; sıralama kabaca benzerliğe göre."}</p><ul class="liste">${r.adaylar.map(a => `<li style="align-items:flex-start">${a.puan != null ? `<span class="cip ${renk(a.puan)}"><b>${a.puan}</b></span>` : ""}
+    if (!r.adaylar.length) return `<p class="kucuk">${r.havuz ? "Havuzda bu işe uyan CV yok." + (r.tahmin ? " Firmanın açık ilanı da yok; aradığın kişiyi yazıp tekrar deneyebilirsin." : "") : "Havuzda henüz taranmış CV yok. Önce CV havuzu sayfasından yükle."}</p>`;
+    return `<p class="kucuk" style="margin:0 0 6px">${esc(r.kaynak)} esas alındı.${r.tahmin ? " <b>Açık ilanı yok:</b> puan, yaptığı işe göre tahmindir. Aradığın kişiyi yazarsan sonuç kesinleşir." : ""}${r.ai ? "" : " Yapay zekâ şu an cevap vermedi; sıralama kabaca benzerliğe göre."}</p><ul class="liste">${r.adaylar.map(a => `<li style="align-items:flex-start">${a.puan != null ? `<span class="cip ${renk(a.puan)}"><b>${a.puan}</b></span>` : ""}
       <div class="govde"><b>${esc(a.ad || "Aday")}</b> · ${esc(a.meslek)}<div class="kucuk">${[a.deneyim ? `${a.deneyim} yıl deneyim` : "", a.egitim, a.sehir, a.telefon, a.eposta].filter(Boolean).map(esc).join(" · ")}</div>
       ${a.neden ? `<div class="kucuk">${esc(a.neden)}</div>` : ""}${a.eksik ? `<div class="kucuk"><b>Eksik:</b> ${esc(a.eksik)}</div>` : ""}</div>
       <a class="dug kucuk" href="/api/panel/cv/${a.id}/dosya">${ik("belge")} CV</a></li>`).join("")}</ul>`;
@@ -51,7 +51,7 @@
     let d = null;
     const canli = () => sec.isConnected && !!$("#cv-liste", sec);
     const FILTRE = { "": ["Hepsi", () => true], uygun: ["Uygun işi var", x => x.uygun > 0], yok: ["Uygun iş çıkmadı", x => x.durum === "hazir" && !x.uygun], bekleyen: ["Bekleyen", x => x.durum !== "hazir"] };
-    const esSatir = e => `<li style="align-items:flex-start"><span class="cip ${renk(e.puan)}"><b>${e.puan}</b></span><div class="govde">${e.tur === "ilan" ? `<b>${esc(e.baslik)}</b> <span class="cip">açık ilan</span>` : ""}
+    const esSatir = e => `<li style="align-items:flex-start"><span class="cip ${renk(e.puan)}"><b>${e.puan}</b></span><div class="govde">${e.tur === "ilan" ? `<b>${esc(e.baslik)}</b> <span class="cip">açık ilan</span>` : '<span class="cip">ilan yok, işine göre tahmin</span>'}
       <div>${e.anahtar ? `<button class="cip mavi" type="button" data-firma="${esc(e.anahtar)}">${esc(e.firma)}</button>` : `<b>${esc(e.firma)}</b>`}</div>
       <div class="kucuk">${esc(e.neden)}${e.eksik ? ` <b>Eksik:</b> ${esc(e.eksik)}` : ""}</div></div>${e.tur === "ilan" ? `<a class="dug kucuk" href="${esc(guvenliUrl(e.hedef))}" target="_blank" rel="noopener">${ik("dis")} İlan</a>` : ""}</li>`;
     const kart = x => {

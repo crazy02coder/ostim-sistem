@@ -52,7 +52,8 @@ def test_cv_akisi(cv, panel, panel_kullanici, istemci_yap, tmp_path):
     assert "zaten var" in _yukle(panel).json()["sonuc"][0]["hata"]
     x = panel.get("/api/panel/cv").json()["cvler"][0]
     assert x["ad"] == "Ayşe Nur Yıldız" and x["telefon"].startswith("0532") and x["sehir"] == "Yenimahalle"
-    assert x["uygun"] == 2 and x["firmalar"][0] == "Dış Firma A.Ş." and x["oneriler"] == ["CAM belgesi ekle"]
+    assert x["uygun"] == 1 and [e["puan"] for e in x["eslesmeler"]] == [82, 52]   # a firm match without an ad counts for less
+    assert x["firmalar"][0] == "Dış Firma A.Ş." and x["oneriler"] == ["CAM belgesi ekle"]
     for g in cv.giden:                      # nothing personal reaches the model
         k = g.lower()
         for iz in ("ayşe", "yıldız", "0532", "ornek.example", "12345678901", "01.02.1990", "örnek mah"):

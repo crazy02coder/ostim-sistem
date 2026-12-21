@@ -1462,11 +1462,11 @@
       try {
         const r = await api("/api/portal/cv-bul", { veri: { aranan: f.aranan.value.trim() } });
         if (!e.canli()) return;
-        yer.innerHTML = r.adaylar.length ? `<p class="kucuk">${r.ai ? "" : "Sıralama şu an kabaca benzerliğe göre yapıldı."}</p><ul class="pt-kartlar">${r.adaylar.map(a => `<li class="pt-kart"><div class="pt-kart-ust"><span class="pt-kod">Aday ${Number(a.id)}</span>${a.puan != null ? `<span class="cip ${a.puan >= 60 ? "yesil" : "amber"}">Uygunluk ${Number(a.puan)}/100</span>` : ""}</div>
+        yer.innerHTML = r.adaylar.length ? `<p class="kucuk">${r.tahmin ? "Açık ilanınız yok; uygunluk, yaptığınız işe göre tahmindir. Aradığınız kişiyi yazarsanız sonuç kesinleşir. " : ""}${r.ai ? "" : "Sıralama şu an kabaca benzerliğe göre yapıldı."}</p><ul class="pt-kartlar">${r.adaylar.map(a => `<li class="pt-kart"><div class="pt-kart-ust"><span class="pt-kod">Aday ${Number(a.id)}</span>${a.puan != null ? `<span class="cip ${a.puan >= 60 ? "yesil" : "amber"}">Uygunluk ${Number(a.puan)}/100</span>` : ""}</div>
           <h3>${esc(a.meslek)}</h3><p class="kucuk">${[a.deneyim ? `${esc(S.sayi(a.deneyim))} yıl deneyim` : "", esc(a.egitim)].filter(Boolean).join(" · ")}</p>
           <p class="kucuk">${a.beceriler.map(esc).join(", ")}</p>${a.neden ? `<p>${esc(a.neden)}</p>` : ""}${a.eksik ? `<p class="kucuk"><b>Eksik:</b> ${esc(a.eksik)}</p>` : ""}
           <button type="button" class="dug" data-iste="${Number(a.id)}"${a.istendi ? " disabled" : ""}>${a.istendi ? "İsteğiniz OSTİM’de" : "Görüşmek istiyorum"}</button></li>`).join("")}</ul>`
-          : `<div class="pt-bos-buyuk">${S.bos("Uygun aday çıkmadı", "Havuza yeni CV geldikçe tekrar deneyebilirsiniz.", "hesap")}</div>`;
+          : `<div class="pt-bos-buyuk">${S.bos("Uygun aday çıkmadı", r.tahmin ? "Açık ilanınız yok. Aradığınız kişiyi yazarak tekrar deneyin." : "Havuza yeni CV geldikçe tekrar deneyebilirsiniz.", "hesap")}</div>`;
       } catch (h) { if (e.canli()) yer.innerHTML = ""; hataTost(h, "Aday aranamadı"); }
       finally { if (d.isConnected) dugmeYukle(d, false); }
     };

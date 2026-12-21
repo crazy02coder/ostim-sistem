@@ -112,18 +112,18 @@ YETENEK = {
     "Kaynak": [r"re:\bkaynak(?:lı|li)?\s+(?:imalat|işle|işçi|makin|robot|atölye|hizmet|teknoloji|uygulama|üretim|konstrüksiyon|montaj|kalite|teli|dikiş|prosedür|yöntem|operatör)",
                r"re:\b(?:mig|mag|tig|argon|gazaltı|gaz altı|punta|lazer|robotik|tozaltı|toz altı|sürtünme|örtülü elektrot)(?:\s*/\s*\w+)?\s+kayna[kğ]", r"re:\bkaynakçı", r"re:\bkaynaklı\s+(?:imalat|konstrüksiyon|parça|birleştirme|çelik)",
                "welding", "welded"],
-    "Kalıp": ["kalıp", "mould", "mold making", "tooling"],
+    "Kalıp": [r"re:kalıp(?!er)", "mould", "mold making", "tooling"],
     "Plastik enjeksiyon": ["plastik enjeksiyon", "injection mold", "plastik parça"],
-    "Kauçuk / sızdırmazlık": ["kauçuk", "rubber", "elastomer", "sızdırmazlık", "conta"],
+    "Kauçuk / sızdırmazlık": ["kauçuk", "rubber", "elastomer", "sızdırmazlık", r"re:\bconta(?!ct|in|mi)"],
     "Kompozit": ["kompozit", "composite", "karbon fiber", "carbon fiber", "cam elyaf"],
     "Isıl işlem": ["ısıl işlem", "heat treatment", "sertleştirme", "nitrasyon"],
     "Yüzey işlem": ["kaplama", "eloksal", "anodiz", "galvaniz", "coating", "kumlama", "toz boya", "elektrostatik boya", "boyahane"],
     "Elektronik kart": ["elektronik kart", r"\bpcb", r"\bsmd\b", "pcba", "dizgi"],
-    "Kablaj": ["kablaj", "kablo demeti", "harness"],
-    "Elektromekanik": ["elektromekanik", "electromechanical", "servo"],
-    "Yazılım": ["yazılım", "software", "gömülü", "embedded"],
+    "Kablaj": ["kablaj", "kablo demeti", r"re:\b(?:wir(?:e|ing)|cable) harness"],
+    "Elektromekanik": ["elektromekanik", "electromechanical", r"\bservo"],
+    "Yazılım": ["yazılım", "software", r"re:\bgömülü\s+(?:yazılım|sistem|donanım)", r"re:\bembedded\s+(?:software|system|electronic|hardware)"],
     "Hidrolik / pnömatik": ["hidrolik", "pnömatik", "hydraulic", "pneumatic"],
-    "Optik / elektro-optik": ["optik", "optic", "termal kamera", "lens"],
+    "Optik / elektro-optik": ["optik", "optic", "termal kamera", r"\blens"],
     "RF / haberleşme": [r"\brf\b", "anten", "antenna", "haberleşme", "telsiz", "radar"],
     "Test / ölçüm": [r"\btest\b", "ölçüm", "kalibrasyon", r"\bcmm\b", "metroloji"],
     "Montaj / entegrasyon": ["montaj", "assembly", "entegrasyon", "integration"],
@@ -133,7 +133,7 @@ YETENEK = {
     "Raylı sistemler": ["raylı", "railway", "vagon", "lokomotif", "tramvay"],
     "Savunma / havacılık": ["savunma", "defence", "defense", "havacılık", "aerospace", "aviation"],
     "Otomotiv": ["otomotiv", "automotive"],
-    "İş makineleri": ["iş makine", "construction machinery", "ekskavatör"],
+    "İş makineleri": [r"\biş makine", "construction machinery", "ekskavatör"],
 }
 _YETENEK_RE = {ad: [re.compile(k[3:] if k.startswith("re:") else k if k.startswith("\\b") else re.escape(k), re.I) for k in ks]
                for ad, ks in YETENEK.items()}
@@ -282,10 +282,31 @@ def _sertifikalar(metin: str) -> list[str]:
     return out
 
 
-def _yetenekler(metin: str) -> list[dict]:
+# Whoever built the web page signs it ("Web Tasarım & Yazılım: ..."): that is not the firm's own work
+_IMZA = re.compile(r"(?:web|internet|site(?:si)?|sayfa(?:sı)?)\s*(?:site(?:si)?\s*)?(?:tasar[ıi]m\w*|yaz[ıi]l[ıi]m\w*|design\w*)(?:\s*(?:&|ve|,|/|-)\s*(?:tasar[ıi]m\w*|yaz[ıi]l[ıi]m\w*|kodlama\w*))?|"
+                   r"(?:tasar[ıi]m|yaz[ıi]l[ıi]m)\s*(?:&|ve|/|-)\s*(?:yaz[ıi]l[ıi]m|tasar[ıi]m|kodlama)\s*:?|(?:tasar[ıi]m|yaz[ıi]l[ıi]m|design)\s*:|"
+                   r"(?:web\s*)?design(?:ed)?\s*(?:&\s*develop\w*\s*)?by\b", re.I)
+# Using or buying software is not making it: the tag needs signs that the firm develops software
+_YAZILIM_ISI = re.compile(r"yaz[ıi]l[ıi]m(?:lar[ıi]?|sal)?\s+(?:ve\s+\w+\s+|,\s*\w+\s+)?(?:geli[şs]tir|tasarla|üret|çözüm|hizmet|proje|mühendis|firma|şirket|ekib|ekip|uzman|ürün|"
+                          r"danışman|teknoloji|sektör|altyapı|mimari|a\.?\s?ş\b|ltd|san\b)|(?:gömülü|embedded)\s+(?:yaz[ıi]l[ıi]m|sistem|system|software|donanım|electronic)|"
+                          r"software\s+(?:develop|solution|engineer|compan|product|platform|service)", re.I)
+_YAZILIM_AD = re.compile(r"yaz[ıi]l[ıi]m|bilişim|bilisim|software|bilgi teknoloji|bilgisayar", re.I)
+
+
+def yetenek_say(ad: str, metin: str, kimlik: str = "") -> int:
+    """How often the text shows this capability. kimlik: firm name, sectors and page title."""
+    if ad in ("Yazılım", "Ar-Ge / tasarım"):
+        metin = _IMZA.sub(" ", metin)
+    n = sum(len(d.findall(metin)) for d in _YETENEK_RE[ad])
+    if ad == "Yazılım" and n and not _YAZILIM_AD.search(kimlik) and len({m.group(0).lower() for m in _YAZILIM_ISI.finditer(metin)}) < 2:
+        return 0
+    return n
+
+
+def _yetenekler(metin: str, kimlik: str = "") -> list[dict]:
     out = []
-    for ad, desenler in _YETENEK_RE.items():
-        n = sum(len(d.findall(metin)) for d in desenler)
+    for ad in _YETENEK_RE:
+        n = yetenek_say(ad, metin, kimlik)
         if n >= 2:
             out.append({"ad": ad, "n": n})
     out.sort(key=lambda x: -x["n"])
@@ -697,7 +718,7 @@ def web_cek(adres: str, kullanici: bool = False, ad: str = "", _derinlik: int = 
             "sosyal": sosyal,
             "sertifikalar": _sertifikalar(tum),
             "ncage": ncage.group(1) if ncage else None,
-            "yetenekler": _yetenekler(tum),
+            "yetenekler": _yetenekler(tum, f"{ana['baslik']} {org.get('ad') or ''}"),
             "kurulus": org.get("kurulus") or (next(g for g in kur.groups() if g) if kur else None),
             "logo": org.get("logo") or og.get("og:image") or ana["meta"].get("og:image") or "",
             "resimler": _resimler(gorsel_aday, og.get("og:image") or ana["meta"].get("og:image") or "", host),

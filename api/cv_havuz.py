@@ -29,6 +29,7 @@ router = APIRouter()
 _O = [Depends(Y.origin_denetle)]
 ESIK = 60                 # at or above this a match lights the CV up
 ILAN_N, FIRMA_N, CV_N = 6, 6, 8
+TAHMIN = 0.75             # no open ad: the score is a guess from the firm's line of work, so it counts for less
 DOSYA_N = 20              # files in one upload
 _KILIT = threading.Lock()
 _TARA = {"calisiyor": False, "adim": "", "biten": 0, "toplam": 0}
@@ -182,6 +183,17 @@ def _ilanlar():
     return _IV["ilan"], _IV["v"]
 
 
+def _firma_isi(f: dict) -> str:
+    """The firm's line of work for the model: directory and cluster records first; words found on its web site are only hints."""
+    asil = ", ".join(dict.fromkeys(f["alanlar"][:5] + f["sektorler"][:4]))
+    return (f"Asıl işi: {asil or 'kayıtlı değil, tanıtımından anla'}. Tanıtımı: {(f['aciklama'] or 'yok')[:400]}"
+            + (f" Sitesinde geçen konular (kesin değil): {', '.join(f['yetenekler'][:6])}." if f["yetenekler"] else ""))
+
+
+_ASIL_KURAL = ("Firmanın ASIL işine bak: aday mesleğini o asıl işte yapmayacaksa (ör. metal atölyesine yazılımcı) puan 40'ın altında olsun. "
+               "'Kesin değil' denen konulara tek başına dayanma. ")
+
+
 def _ad_anahtar(ad: str) -> str | None:
     k = M._ist_anahtar(ad)
     return next((f["anahtar"] for f in M._index().values() if M._ist_anahtar(f["ad"]) == k), None) if k else None
@@ -239,7 +251,7 @@ def _isle(cid: int, zorla: bool = False) -> None:
                 firma.append(f)
             if len(firma) == FIRMA_N:
                 break
-    iz = hashlib.sha1(json.dumps([[x["url"], x.get("aciklama")] for x in ilan] + [f["anahtar"] for f in firma], ensure_ascii=False).encode()).hexdigest()
+    iz = hashlib.sha1(json.dumps(["2"] + [[x["url"], x.get("aciklama")] for x in ilan] + [f["anahtar"] for f in firma], ensure_ascii=False).encode()).hexdigest()
     if iz == r["aday_iz"] and not zorla:
         with _db() as c:
             c.execute("update cv set tarandi=? where id=?", (time.time(), cid))
@@ -247,9 +259,9 @@ def _isle(cid: int, zorla: bool = False) -> None:
     soru = ("ADAY:\n" + _cv_ozet_metni(r) + "\n\nİLANLAR:\n"
             + "\n\n".join(f"{i}. {x['baslik']} ({x.get('yer', '')}, {x.get('calisma', '')})\n{(x.get('aciklama') or '')[:900]}" for i, x in enumerate(ilan, 1))
             + "\n\nFİRMALAR (ilanı olmayabilir):\n"
-            + "\n".join(f"{i}. {', '.join(f['yetenekler'][:6] + f['sektorler'][:2])}. {f['aciklama'][:220]}" for i, f in enumerate(firma, 1)))
+            + "\n".join(f"{i}. {_firma_isi(f)}" for i, f in enumerate(firma, 1)))
     s = _sor("Sen bir işe alım uzmanısın. Adayı her ilan ve her firmayla karşılaştırıp 0-100 puan ver. İlanda istenen meslek, eğitim ve deneyim adayda yoksa "
-             "puan 50'nin altında olsun; benzer kelime yetmez. Firmada puan, adayın mesleğinin o firmada gerçekten işe yarayıp yaramadığıdır. "
+             "puan 50'nin altında olsun; benzer kelime yetmez. " + _ASIL_KURAL +
              "neden: bir cümle. eksik: adayda olmayan şart, yoksa boş. oneriler: adaya en çok 4 kısa öneri; hangi belge, program ya da deneyimi eklerse bu "
              "işlere daha uygun olur. Adayda olmayan bir şeyi var gibi yazma.", soru, SEMA_ESLES)
     if not s:
@@ -262,7 +274,7 @@ def _isle(cid: int, zorla: bool = False) -> None:
         satir.append((cid, "ilan", a["url"], a["baslik"], a.get("firma") or "Firma adını gizlemiş", _ad_anahtar(a.get("firma") or ""), x["puan"], x["neden"], x["eksik"], simdi))
     for i, x in _puanlar(s["firmalar"], len(firma)).items():
         f = firma[i]
-        satir.append((cid, "firma", f["anahtar"], "", f["ad"], f["anahtar"], x["puan"], x["neden"], x["eksik"], simdi))
+        satir.append((cid, "firma", f["anahtar"], "", f["ad"], f["anahtar"], round(x["puan"] * TAHMIN), x["neden"], x["eksik"], simdi))
     oner = [_kes(x, 200) for x in s["oneriler"] if _kes(x, 200)][:4] if isinstance(s["oneriler"], list) else []
     with _db() as c:
         if not c.execute("select 1 from cv where id=?", (cid,)).fetchone():
@@ -333,20 +345,21 @@ def _firmaya_uygun(ad: str, anahtar: str | None, aranan: str) -> dict:
     elif ilan:
         parca += [f"Açık ilan: {x['baslik']}. {(x.get('aciklama') or '')[:900]}" for x in ilan[:3]]
     if f:
-        parca.append("Firmanın işi: " + M._vektor.firma_metni(f)[:700])
+        parca.append("Firmanın işi. " + _firma_isi(f))
     if not parca:
         raise HTTPException(400, "Bu firma için kayıtlı iş bilgisi yok. Aradığın kişiyi bir cümleyle yaz.")
     with _db() as c:
         l = [dict(r) for r in c.execute("select id, meslek, ozet, beceriler, deneyim, egitim, sehir, vektor from cv where meslek!='' and vektor is not null")]
     kaynak = "yazdığın arama" if aranan else f"{len(ilan)} açık ilan" if ilan else "firmanın yaptığı iş"
+    tahmin = not aranan and not ilan
     if not l:
-        return {"adaylar": [], "havuz": 0, "kaynak": kaynak, "ai": True}
+        return {"adaylar": [], "havuz": 0, "kaynak": kaynak, "ai": True, "tahmin": tahmin}
     g = M._vektor.gom([" ".join(parca)[:1500]], "belge")
     if g is None:
         raise HTTPException(503, "Arama şu an çalışmıyor, biraz sonra tekrar dene.")
     p = np.stack([np.frombuffer(r.pop("vektor"), np.float32) for r in l]) @ g[0]
     l = [l[i] for i in np.argsort(-p)[:CV_N]]
-    s = _sor("Sen bir işe alım uzmanısın. Firmanın ihtiyacına göre her adaya 0-100 puan ver. Meslek uymuyorsa puan 50'nin altında olsun. neden: bir cümle. "
+    s = _sor("Sen bir işe alım uzmanısın. Firmanın ihtiyacına göre her adaya 0-100 puan ver. Meslek uymuyorsa puan 50'nin altında olsun. " + ("" if aranan or ilan else _ASIL_KURAL) + "neden: bir cümle. "
              "eksik: adayda olmayan önemli şart, yoksa boş. Yalnız yazılanlara dayan.",
              "FİRMANIN İHTİYACI:\n" + "\n".join(parca) + "\n\nADAYLAR:\n" + "\n\n".join(f"{i}.\n{_cv_ozet_metni(r)}" for i, r in enumerate(l, 1)), SEMA_FIRMA, 1200)
     puan = _puanlar(s["adaylar"], len(l)) if s else {}
@@ -355,9 +368,9 @@ def _firmaya_uygun(ad: str, anahtar: str | None, aranan: str) -> dict:
         x = puan.get(i)
         if s and (not x or x["puan"] < 40):
             continue
-        out.append({**r, "beceriler": json.loads(r["beceriler"]), "puan": x["puan"] if x else None, "neden": x["neden"] if x else "", "eksik": x["eksik"] if x else ""})
+        out.append({**r, "beceriler": json.loads(r["beceriler"]), "puan": round(x["puan"] * (TAHMIN if tahmin else 1)) if x else None, "neden": x["neden"] if x else "", "eksik": x["eksik"] if x else ""})
     out.sort(key=lambda x: -(x["puan"] or 0))
-    return {"adaylar": out, "havuz": len(l), "kaynak": kaynak, "ai": bool(s)}
+    return {"adaylar": out, "havuz": len(l), "kaynak": kaynak, "ai": bool(s), "tahmin": tahmin}
 
 
 # ======================= panel uçları (yalnız yönetici) =======================
