@@ -138,7 +138,7 @@
     const l = MINI_ADIM.map(([anahtar, ad], i) => ({ anahtar, ad: i === 0 && d === "taslak" ? "Taslak" : ad, durum: i < s ? "tamam" : i === s ? (kapali ? "iptal" : "simdi") : "bekliyor" }));
     return S.adimlar(l, { mini: true });
   }
-  const baslikHtml = (h1, alt = "", sag = "") => `<header class="bas pt-bas"><div><h1 tabindex="-1">${esc(h1)}</h1>${alt ? `<p>${alt}</p>` : ""}</div>${sag ? `<div class="bas-dug">${sag}</div>` : ""}</header>`;
+  const baslikHtml = (h1, alt = "", sag = "") => `<header class="bas pt-bas pt-sayfa-bas"><div><small>${BEN?.tur === "firma" ? "Firma portalı" : "Müşteri portalı"}</small><h1 tabindex="-1">${esc(h1)}</h1>${alt ? `<p>${alt}</p>` : ""}</div>${sag ? `<div class="bas-dug">${sag}</div>` : ""}</header>`;
   const geriHtml = (href, yazi) => `<a class="pt-geri" href="${href}">${ik("geri")}<span>${esc(yazi)}</span></a>`;
   function yuklemeHata(h, tekrar = true) {
     const yok = h?.durum === 404;
@@ -369,6 +369,7 @@
     const e = { no, kap, odak: ODAK, canli: () => no === EKRAN_NO && !!BEN, kapat: null, yenile: null };
     ODAK = false;
     EKRAN = e;
+    if (cekmece.open) cekmece.close();
     menuIsaretle(menu);
     menuleriKapat();
     window.scrollTo(0, 0);
@@ -527,6 +528,7 @@
     sifreEkrani();
   }
   function oturumTemizle() {
+    if (cekmece.open) cekmece.close();
     BEN = null;
     KABUK = false;
     AKIS?.kapat();
@@ -576,6 +578,7 @@
     const firma = BEN.tur === "firma";
     const ad = firma ? BEN.firma_ad || BEN.ad || "" : BEN.ad || "";
     const alt = firma ? `Firma hesabı${BEN.kullanici_adi ? ` · ${BEN.kullanici_adi}` : ""}` : BEN.unvan || BEN.eposta || "";
+    yanKimlik();
     $("#kisi-avatar").textContent = basHarf(ad);
     $("#kisi-dug").setAttribute("aria-label", `Hesap menüsü: ${ad}`);
     $("#kisi-menu").innerHTML = `<div class="pt-kisi-bas"><span class="avatar" aria-hidden="true">${esc(basHarf(ad))}</span><div><b>${esc(ad)}</b><small>${esc(alt)}</small></div></div><hr>
@@ -585,16 +588,57 @@
       <hr><button type="button" data-cikis>${ik("cikis")}Çıkış yap</button>`;
     temaDugmeleri();
   }
+  const cekmece = $("#pt-cekmece"), yanDug = $("#pt-yan-dug"), yan = $("#rol-menu");
+  const yanTercih = () => "ostim-portal-menu-" + BEN?.tur;
+  function yanDurum() {
+    const acik = GENIS.matches ? !yan.hidden : cekmece.open;
+    const ad = acik ? "Menüyü kapat" : "Menüyü aç";
+    yanDug.setAttribute("aria-expanded", String(acik));
+    yanDug.setAttribute("aria-label", ad);
+    yanDug.title = ad;
+    yanDug.setAttribute("aria-controls", GENIS.matches ? "rol-menu" : "pt-cekmece");
+  }
+  function yanYerlestir() {
+    if (cekmece.open) cekmece.close();
+    if (GENIS.matches) $(".pt-govde").prepend(yan);
+    else cekmece.append(yan);
+    yan.hidden = GENIS.matches && yerel.al(yanTercih()) === "kapali";
+    yanDurum();
+  }
+  yanDug.onclick = () => {
+    menuleriKapat();
+    if (GENIS.matches) {
+      yan.hidden = !yan.hidden;
+      yerel.yaz(yanTercih(), yan.hidden ? "kapali" : "acik");
+    } else if (!cekmece.open) cekmece.showModal();
+    yanDurum();
+  };
+  GENIS.addEventListener("change", yanYerlestir);
+  cekmece.addEventListener("close", yanDurum);
+  cekmece.onclick = ev => {
+    if (ev.target.closest("a, [data-yan-kapat], [data-cikis]") || (ev.target === cekmece && ev.clientX >= cekmece.getBoundingClientRect().right)) cekmece.close();
+  };
   function menuCiz() {
-    const l = MENU[BEN?.tur] || MENU.musteri;
-    $("#rol-menu").innerHTML = `<ul>${l.map(([h, a, i]) => `<li><a href="#${h}" data-menu="${h}">${ik(i)}<span>${a}</span><span class="pt-menu-say" data-say="${h}"></span></a></li>`).join("")}</ul>`;
+    const firma = BEN.tur === "firma", l = MENU[BEN.tur] || MENU.musteri;
+    const grup = { [l[0][0]]: firma ? "Üretim" : "Sipariş", mesajlar: "Hesabım" };
+    if (firma) grup.projelerim = "İş yönetimi";
+    yan.innerHTML = `<div class="pt-hesap-ozet"><span class="avatar"></span><div><small>${firma ? "Firma" : "Müşteri"} portalı</small><strong></strong></div></div>
+      <ul>${l.map(([h, a, i]) => `<li>${grup[h] ? `<small>${grup[h]}</small>` : ""}<a href="#${h}" data-menu="${h}">${ik(i)}<span>${a}</span><span class="pt-menu-say" data-say="${h}"></span></a></li>`).join("")}</ul>
+      <button type="button" data-cikis>${ik("cikis")}Çıkış yap</button>`;
+    yanKimlik();
+    yanYerlestir();
     rozetCiz();
+  }
+  function yanKimlik() {
+    if (!BEN || !$(".pt-hesap-ozet",yan)) return;
+    const ad = BEN.firma_ad || BEN.unvan || BEN.ad || BEN.kullanici_adi || BEN.eposta || "OSTİM";
+    $(".pt-hesap-ozet strong",yan).textContent = ad;
+    $(".pt-hesap-ozet .avatar",yan).textContent = basHarf(ad);
   }
   function menuIsaretle(menu) {
     const etkin = menu === "talep/yeni" && BEN?.tur === "firma" ? "talepler" : menu;
     $$("#rol-menu a").forEach(a => { if (a.dataset.menu === etkin) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    const nav = $("#rol-menu"), a = $("[aria-current=page]", nav);
-    if (a && nav.scrollWidth > nav.clientWidth + 4) nav.scrollTo({ left: Math.max(0, a.offsetLeft - 16) });
+    $("#kabuk").dataset.rol = BEN?.tur || "";
   }
   function rozetCiz() {
     const say = { talepler: [OZET.talep_aktif, "aktif talep", true], mesajlar: [OZET.okunmamis_mesaj, "okunmamış mesaj"], davetler: [(Number(OZET.davet_bekleyen) || 0) + (Number(OZET.yedek_bekleyen) || 0), "cevap bekleyen iş"], uretimim: [OZET.uretim_kirmizi, "geciken iş"] };
@@ -728,17 +772,64 @@
   function talepKart(t, i, gir) {
     const alt = t.kalem_ozet || (t.durum === "taslak" ? "Taslak; henüz gönderilmedi." : "Kalemleri OSTİM açıklamanızdan çıkaracak.");
     return `<li class="pt-kart${gir ? " gir" : ""}" style="--i:${i}">
-      <div class="pt-kart-ust"><span class="pt-kod">${esc(t.kod)}</span>${durumCip(t.durum)}${rozet(t.okunmamis, "okunmamış mesaj")}</div>
+      <div class="pt-kart-ust"><span class="pt-kart-sembol">${ik(t.durum==="uretimde"?"fabrika":t.durum==="teklif_musteride"?"para":"belge")}</span><span class="pt-kod">${esc(t.kod)}</span>${durumCip(t.durum)}${rozet(t.okunmamis, "okunmamış mesaj")}</div>
       <h2 class="pt-kart-baslik"><a class="pt-kart-bag" href="#talep/${t.id}">${esc(t.baslik)}</a></h2>
       ${t.durum === "tamamlandi" ? "" : U?.kartSatiri(t) || miniAdim(t.durum)}
       <p class="pt-kart-alt">${esc(alt)}</p>
       <div class="pt-kart-dip">${t.teklif ? `<span class="pt-kart-teklif">${ik("para")}<span>Teklif</span><b>${esc(S.para(t.teklif.tutar, t.teklif.para_birimi))}</b>${t.teklif.tam === false ? ' <small class="pt-kart-eksik">istenenin bir bölümü</small>' : ""}</span>` : ""}<span class="pt-kart-zaman">${esc(S.zaman(t.guncelleme || t.olusturma))}</span></div>
     </li>`;
   }
+  function listeAraclari(yer, gruplar = []) {
+    const bar = document.createElement("div");
+    bar.className = "pt-liste-arac";
+    bar.hidden = true;
+    bar.innerHTML = `<div class="pt-durumlar">${gruplar.map(([ad, ikon],i)=>`<button type="button" aria-pressed="${i===0}">${ik(ikon)}<span>${ad}</span><b></b></button>`).join("")}</div>
+      <div class="pt-liste-ara"><input class="g" type="search" aria-label="Başlık, kod veya kalem ara" placeholder="Başlık, kod veya kalem ara">
+      <span role="status"></span><button type="button" class="dug">Temizle</button></div>`;
+    yer.before(bar);
+    const ara = $("input",bar), dugmeler = $$(".pt-durumlar button",bar);
+    const bos = document.createElement("div");
+    bos.className = "pt-bos-buyuk";
+    bos.textContent = "Aramanıza uygun kayıt bulunamadı.";
+    bos.hidden = true;
+    yer.after(bos);
+    let kayitlar = [], secim = 0;
+    const kucult = s => s.toLocaleLowerCase("tr").replaceAll("ı","i");
+    function suz() {
+      const q = kucult(ara.value.trim());
+      let n = 0;
+      kayitlar.forEach(({veri,metin,kart})=>{
+        kart.hidden = !!((gruplar.length && !gruplar[secim][2](veri)) || !metin.includes(q));
+        if (!kart.hidden) n++;
+      });
+      dugmeler.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===secim)));
+      $(".pt-liste-ara span",bar).textContent = n + " sonuç";
+      bos.hidden = !kayitlar.length || !!n;
+    }
+    dugmeler.forEach((b,i)=>b.onclick=()=>{secim=i;suz();});
+    ara.oninput = suz;
+    $(".pt-liste-ara button",bar).onclick=()=>{secim=0;ara.value="";suz();ara.focus();};
+    return veriler=>{
+      const kartlar = $$(".pt-kartlar > .pt-kart",yer);
+      kayitlar = kartlar.map((kart,i)=>{
+        const veri=veriler[i], p=veri.proje || veri;
+        return {kart,veri,metin:kucult([p.kod,p.baslik,veri.kalem_ozet].join(" "))};
+      });
+      bar.hidden = !kayitlar.length;
+      dugmeler.forEach((b,i)=>{ $("b",b).textContent = veriler.filter(gruplar[i][2]).length; });
+      suz();
+    };
+  }
   function taleplerEkrani(e) {
     e.kap.innerHTML = baslikHtml("Taleplerim", BEN.tur === "firma" ? "Firmanız adına açtığınız talepler." : "Açtığınız talepler ve size gelen teklifler.", `<a class="dug ana" href="#talep/yeni">${ik("arti")}Yeni talep</a>`) + `<div class="pt-liste-yer">${S.iskelet(4)}</div>`;
     sayfaHazir(e, "Taleplerim");
     const yer = $(".pt-liste-yer", e.kap);
+    const filtrele = listeAraclari(yer,[
+      ["Tüm talepler","liste",()=>true],
+      ["Hazır teklifler","para",t=>t.durum==="teklif_musteride"],
+      ["Üretimde","fabrika",t=>t.durum==="uretimde"],
+      ["Taslaklar","belge",t=>t.durum==="taslak"]
+    ]);
     let imza = "";
     async function yukle(ilk) {
       let r;
@@ -751,6 +842,7 @@
       yer.innerHTML = l.length
         ? `<ul class="pt-kartlar" aria-label="Talepler">${l.map((t, i) => talepKart(t, i, ilk)).join("")}</ul>`
         : `<div class="pt-bos-buyuk">${S.bos("Henüz talebiniz yok", "Ne yaptırmak istediğinizi anlatın: parça, 3D baskı, yazılım, tasarım. OSTİM işinizi uygun firmalara paylaştırsın, size tek teklif getirsin.", "proje")}<a class="dug ana" href="#talep/yeni">${ik("arti")}İlk talebinizi açın</a></div>`;
+      filtrele(l);
       S.canlandir(yer);
     }
     e.yenile = () => yukle(false);
@@ -1372,7 +1464,7 @@
     const p = d.proje || {}, bekliyor = !d.kilitli && (d.durum === "bekliyor" || d.durum === "suresi_doldu");
     const zaman = bekliyor && d.cevap_son ? S.tarihCip(d.cevap_son, "Cevap") : d.cevap_tarih ? `<span class="pt-kart-zaman">Cevap ${esc(S.zaman(d.cevap_tarih))}</span>` : "";
     return `<li class="pt-kart${gir ? " gir" : ""}${bekliyor ? " pt-vurgu" : ""}" style="--i:${i}">
-      <div class="pt-kart-ust"><span class="pt-kod">${esc(p.kod)}</span><span class="pt-kart-cipler">${S.davetCip(d.durum)}${p.asama && p.asama !== "cevap_bekleniyor" ? S.durumCip(p.asama) : ""}</span>${rozet(d.okunmamis, "okunmamış mesaj")}</div>
+      <div class="pt-kart-ust"><span class="pt-kart-sembol">${ik(bekliyor?"saat":"proje")}</span><span class="pt-kod">${esc(p.kod)}</span><span class="pt-kart-cipler">${S.davetCip(d.durum)}${p.asama && p.asama !== "cevap_bekleniyor" ? S.durumCip(p.asama) : ""}</span>${rozet(d.okunmamis, "okunmamış mesaj")}</div>
       <h2 class="pt-kart-baslik"><a class="pt-kart-bag" href="#davet/${d.id}">${esc(p.baslik)}</a></h2>
       <p class="pt-kart-alt">${esc(d.kalem_ozet || "Kalem ayrıntıları proje sayfasında.")}</p>
       ${d.durum === "sonra" && d.baslar ? `<p class="pt-sonra-satir">${ik("takvim")}<span>${esc(tarihtenSonra(d.baslar))}</span></p>` : ""}
@@ -1381,13 +1473,14 @@
     </li>`;
   }
   function davetlerEkrani(e, q) {
-    e.kap.innerHTML = baslikHtml("Gelen projeler", "OSTİM'in sizden teklif istediği projeler. Cevabınız, müşteriye gidecek teklifin temelidir.") +
+    e.kap.innerHTML = baslikHtml("Gelen projeler", "Teklif davetlerini inceleyin ve yanıt sürelerini takip edin.", `<a class="dug" href="#kapasite">${ik("gosterge")}Kapasitem</a><a class="dug ana" href="#uretimim">${ik("fabrika")}Üretimim</a>`) +
       `<div class="pt-ust-serit" data-b="uyari"></div><div class="pt-ust-serit" data-b="yedek"></div>
-      <div class="sekmeler pt-sekmeler" role="tablist" aria-label="Projeleri süz">${SUZGEC.map(([k, a]) => `<button type="button" role="tab" id="dv-s-${k}" data-s="${k}" aria-controls="dv-panel" aria-selected="false" tabindex="-1">${a}<span class="pt-sekme-say" data-say-s="${k}"></span></button>`).join("")}</div>
+      <div class="sekmeler pt-sekmeler pt-davet-durum" role="tablist" aria-label="Projeleri süz">${SUZGEC.map(([k, a]) => `<button type="button" role="tab" id="dv-s-${k}" data-s="${k}" aria-controls="dv-panel" aria-selected="false" tabindex="-1">${ik(k==="bekleyen"?"saat":k==="cevaplanan"?"tik":"gelen")}<span>${a}</span><span class="pt-sekme-say" data-say-s="${k}"></span></button>`).join("")}</div>
       <div class="pt-sekme-panel" id="dv-panel" role="tabpanel">${S.iskelet(4)}</div>`;
     sayfaHazir(e, "Gelen projeler");
     const panel = $("#dv-panel", e.kap), liste = $("[role=tablist]", e.kap);
     let secili = q.get("s") || "", veri = null, imza = "";
+    const filtrele = listeAraclari(panel);
     const yedek = U?.yedekKutusu($('[data-b="yedek"]', e.kap), e);
     if (K) api("/api/portal/kapasite").then(r => { if (e.canli()) $('[data-b="uyari"]', e.kap).innerHTML = K.uyariHtml(r?.ozet); }).catch(() => {});
     function ciz(gir) {
@@ -1396,10 +1489,11 @@
       secili = s[0];
       sekmeIsaretle(liste, $(`[data-s="${secili}"]`, liste), false);
       panel.setAttribute("aria-labelledby", `dv-s-${secili}`);
-      SUZGEC.forEach(([k, , fn]) => { const n = veri.filter(fn).length; $(`[data-say-s="${k}"]`, liste).textContent = n ? ` ${n}` : ""; });
+      SUZGEC.forEach(([k, , fn]) => { const n = veri.filter(fn).length; $(`[data-say-s="${k}"]`, liste).textContent = String(n); });
       const l = veri.filter(s[2]).sort(davetSira(secili));
       const bos = { bekleyen: ["Cevap bekleyen proje yok", "OSTİM size yeni bir proje gönderdiğinde burada görünür; ayrıca e-posta alırsınız."], cevaplanan: ["Henüz cevap vermediniz", "Cevap verdiğiniz projeler burada listelenir."], hepsi: ["Henüz size gelen proje yok", "OSTİM size uygun bir proje bulduğunda burada görünür."] }[secili];
       panel.innerHTML = l.length ? `<ul class="pt-kartlar">${l.map((d, i) => davetKart(d, i, gir)).join("")}</ul>` : S.bos(bos[0], bos[1], "proje");
+      filtrele(l);
       S.canlandir(panel);
     }
     sekmeKur(liste, btn => { secili = btn.dataset.s; history.replaceState(null, "", `#davetler?s=${secili}`); ciz(true); });
@@ -1419,9 +1513,15 @@
     yukle(true);
   }
   function projelerimEkrani(e) {
-    e.kap.innerHTML = baslikHtml("Projelerim", "“Varım” dediğiniz ve size iş ayrılan projeler.") + `<div class="pt-liste-yer">${S.iskelet(4)}</div>`;
+    e.kap.innerHTML = baslikHtml("Projelerim", "Kabul ettiğiniz projeleri ve firmanıza ayrılan işleri takip edin.") + `<div class="pt-liste-yer">${S.iskelet(4)}</div>`;
     sayfaHazir(e, "Projelerim");
     const yer = $(".pt-liste-yer", e.kap);
+    const filtrele = listeAraclari(yer,[
+      ["Tüm projeler","proje",()=>true],
+      ["Onaylanan","anlasma",d=>d.proje?.asama==="onaylandi"],
+      ["Tamamlanan","tik",d=>d.proje?.asama==="tamamlandi"],
+      ["Yeni mesajı olanlar","sohbet",d=>Number(d.okunmamis)>0]
+    ]);
     let imza = "";
     async function yukle(ilk) {
       let r;
@@ -1436,6 +1536,7 @@
       yer.innerHTML = l.length
         ? `<ul class="pt-kartlar">${l.map((d, i) => davetKart(d, i, ilk, true)).join("")}</ul>`
         : `<div class="pt-bos-buyuk">${S.bos("Henüz projeniz yok", "“Varım” dediğiniz projeler ve size iş ayrılan projeler burada görünür.", "fabrika")}<a class="dug" href="#davetler">Gelen projelere bakın</a></div>`;
+      filtrele(l);
       S.canlandir(yer);
     }
     e.yenile = () => yukle(false);

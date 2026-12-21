@@ -1327,7 +1327,8 @@ def panel_etki(firma: str = "", ilan: str = "", anahtar: str = ""):
     Kurallar: aynı işi yapan firma 'yerine geçebilir' listesine girer, öncesi/sonrası sayılmaz.
     Önceki halka: firmanın işine girdi veren adımı yapanlar (firmanın kendi yaptığı adımlar hariç).
     Sonraki halka: firmanın çıktısını kullanan adımı yapanlar. Ar-Ge, tasarım, danışmanlık gibi genel alanlar kullanılmaz.
-    Her bağ için kanıt döner: kural cümlesi ve her iki taraftaki iş etiketinin kaynağı."""
+    Her bağ için kanıt döner: kural cümlesi ve her iki taraftaki iş etiketinin kaynağı.
+    Önceki ve sonraki halkayı yapay zekâ firma kayıtlarından seçer (zincir_ai); cevap vermezse yukarıdaki kurallar kullanılır."""
     F = _index()
     hedef = F.get(anahtar) if anahtar else None
     if not hedef and firma:
@@ -1428,15 +1429,35 @@ def panel_etki(firma: str = "", ilan: str = "", anahtar: str = ""):
     kanit_hedef = []
     for t, etiketler in kendi.items():
         kanit_hedef.append({"adim": ETIKET[t], "etiketler": [_etiket_kaynagi(hedef, a, {}) for a in sorted(set(etiketler), key=_tr_sira)[:5]]})
+    zincir = {"kaynak": "kural", "adimlar": [ETIKET[t] for t in kendi], "kanit_hedef": kanit_hedef,
+              "once": once_l[:400], "once_sayi": len(once_l), "once_neden": gruplar(once_say, once_t, "once"),
+              "sonra": sonra_l[:400], "sonra_sayi": len(sonra_l), "sonra_neden": gruplar(sonra_say, sonra_t, "sonra")}
+    ai = _zincir_ai.bul(hedef, {r["anahtar"] for r in yerine})
+    if ai:
+        ks = hedef["kaynaklar"]
+        zincir = {"kaynak": "ai", "adimlar": [x["ad"] for x in ai["isler"]],
+                  "kanit_hedef": [{"adim": x["ad"], "etiketler": [{"ad": x["kanit"], "kaynak": "firmanın kaydından", "nerede": "kaynak" if ks else "OSTİM kaydı",
+                                                                   "url": ks[0]["url"] if ks else ""}]} for x in ai["isler"]]}
+        for yon, ad in (("alir", "once"), ("satar", "sonra")):
+            l, neden = [], []
+            for g in ai[yon]:
+                n = 0
+                for a, sebep in g["firmalar"].items():
+                    f = F.get(a)
+                    if not f:
+                        continue
+                    n += 1
+                    l.append({**kayit(f, _yerine_alanlari(f)), "adim": g["ad"], "adimlar": [g["ad"]], "hedef_adim": [hedef["ad"]],
+                              "kanit": [{"ad": sebep, "kaynak": "yapay zekâ, firma kaydından", "nerede": f["web"] or "OSTİM kaydı", "url": f["web"] or ""}]})
+                if n:
+                    neden.append({"adim": g["ad"], "icin": "", "n": n, "aciklama": [g["neden"]]})
+            zincir.update({ad: l, ad + "_sayi": len(l), ad + "_neden": neden})
     return {
         "eslesme": {"ad": hedef["ad"], "anahtar": hedef["anahtar"], "url": hedef["kaynaklar"][0]["url"] if hedef["kaynaklar"] else "",
                     "kumeler": sorted(kumeler), "alanlar": sorted(hedef["alanlar"]), "sektorler": sorted(hedef["sektorler"]),
                     "yetenekler": sorted(hedef["yetenekler"]), "risk": bool(hedef["risk"]), "logo": hedef["logo"]},
-        "adimlar": [ETIKET[t] for t in kendi],
-        "kanit_hedef": kanit_hedef,
+        **zincir,
         "yerine": yerine[:60], "yerine_sayi": len(yerine),
-        "once": once_l[:400], "once_sayi": len(once_l), "once_neden": gruplar(once_say, once_t, "once"),
-        "sonra": sonra_l[:400], "sonra_sayi": len(sonra_l), "sonra_neden": gruplar(sonra_say, sonra_t, "sonra"),
         "isler": isler,
         "kirilgan": [{"alan": x["alan"], "n": x["n"] + 1} for x in isler if not x["genel"] and x["n"] + 1 <= 3],
     }
@@ -3540,3 +3561,7 @@ app.include_router(_aday.router)
 import cv_havuz as _cv  # noqa: E402
 _cv.kur(_sys.modules[__name__])
 app.include_router(_cv.router)
+
+# ---------------- Zincir halkaları: yapay zekâ firma kayıtlarından seçer (api/zincir_ai.py) ----------------
+import zincir_ai as _zincir_ai  # noqa: E402
+_zincir_ai.kur(_sys.modules[__name__])

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180" fill="none" stroke="#d8f5ff">
+  <defs>
+    <linearGradient id="rim"><stop stop-color="#6ed4ff" stop-opacity=".55"/><stop offset=".48" stop-color="#a8dcff" stop-opacity=".06"/><stop offset="1" stop-color="#80dcff" stop-opacity=".4"/></linearGradient>
+    <g id="disc">
+      <path d="M-91 0v14a91 43 0 0 0 182 0V0A91 43 0 0 1-91 0" fill="url(#rim)"/>
+      <path fill-rule="evenodd" fill="#80dcff" fill-opacity=".16" d="M-91 0a91 43 0 1 0 182 0 91 43 0 1 0-182 0M-46 0a46 22 0 1 0 92 0 46 22 0 1 0-92 0"/>
+      <path d="M-43 7a46 22 0 0 1 86 0M-91 8a91 43 0 0 0 182 0" opacity=".45"/>
+      <ellipse rx="71" ry="33" stroke-dasharray="3 6" opacity=".6"/>
+      <g fill="#193654">
+        <ellipse rx="8" ry="4" cy="-33"/><ellipse rx="8" ry="4" cy="33"/>
+        <ellipse rx="8" ry="4" cx="-71"/><ellipse rx="8" ry="4" cx="71"/>
+        <ellipse rx="8" ry="4" cx="50" cy="-23"/><ellipse rx="8" ry="4" cx="-50" cy="-23"/>
+        <ellipse rx="8" ry="4" cx="50" cy="23"/><ellipse rx="8" ry="4" cx="-50" cy="23"/>
+      </g>
+    </g>
+  </defs>
+  <g transform="translate(178 84) rotate(-24)">
+    <path stroke-dasharray="9 4 2 4" opacity=".5" d="M0-125V135M-156-29H155M-156 31H155M-71-79V85M71-79V85"/>
+    <use href="#disc" y="32" opacity=".65"/>
+    <ellipse rx="58" ry="27" stroke="#ff9e88" stroke-width="3"/>
+    <use href="#disc" y="-33"/>
+    <path d="M-102-33h-15v65h15M-122-27l10-10m-10 75 10-10M100-33h23l18 18h28" opacity=".7"/>
+    <circle cx="100" cy="-33" r="3" fill="#ff887b" stroke="none"/>
+  </g>
+</svg>

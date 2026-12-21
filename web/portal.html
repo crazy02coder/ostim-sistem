@@ -21,8 +21,9 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
 <script src="/static/sp-3b.js?v=3" defer></script>
 <script src="/static/portal-uretim.js?v=9" defer></script>
 <script src="/static/portal-kapasite.js?v=2" defer></script>
-<script src="/static/portal.js?v=9" defer></script>
+<script src="/static/portal.js?v=10" defer></script>
 <link rel="stylesheet" href="/static/arayuz.css?v=3">
+<link rel="stylesheet" href="/static/portal-alan.css?v=1">
 </head>
 <body>
 <a class="atla" href="#icerik" data-atla>İçeriğe geç</a>
@@ -210,6 +211,9 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
 
 <div class="pt-kabuk" id="kabuk" hidden>
   <header class="pt-ust">
+    <button type="button" class="sp-ikon-dug" id="pt-yan-dug" aria-label="Menüyü aç" aria-controls="rol-menu" aria-expanded="false">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/><path class="pt-ok" d="m14 9 3 3-3 3"/></svg>
+    </button>
     <a class="pt-marka" href="#" data-ana aria-label="OSTİM Sipariş Portalı, ana sayfa">
       <span class="marka-isaret"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"/><path d="M15 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"/></svg></span>
       <span class="pt-marka-yazi">OSTİM <small>Sipariş Portalı</small></span>
@@ -227,6 +231,9 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
       </div>
     </div>
   </header>
+  <dialog id="pt-cekmece" aria-label="Portal menüsü">
+    <header><b>OSTİM</b><button type="button" data-yan-kapat aria-label="Menüyü kapat" autofocus>×</button></header>
+  </dialog>
   <div class="pt-govde">
     <nav class="pt-yan" id="rol-menu" aria-label="Portal menüsü"></nav>
     <main class="pt-icerik" id="icerik" tabindex="-1"></main>

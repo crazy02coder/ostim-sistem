@@ -819,9 +819,86 @@ def oneriler_hesapla(proje_id: int, n: int = ONERI_N, kalem_id: int | None = Non
         sahip = c.execute("select firma_anahtar from firma_hesap where id=?", (p["sahip_id"],)).fetchone() \
             if p["sahip_tur"] == "firma" else None
     ihtiyac = _kalem_ihtiyaci(p, kalemler, kalem_id) or _ihtiyac(p, kalemler)
-    oneriler = _puanla(ihtiyac, profiller, hesaplar, davetliler, sahip[0] if sahip else None)
+    yakin = _anlam_yakin(p, kalemler, kalem_id)
+    oneriler = _puanla(ihtiyac, profiller, hesaplar, davetliler, sahip[0] if sahip else None, yakin)
+    secilen = _ai_sec(p, [k for k in kalemler if kalem_id is None or k["id"] == kalem_id] or kalemler, oneriler, yakin)
+    if secilen is not None:
+        oneriler, ihtiyac = secilen, {**ihtiyac, "kaynak": "ai"}
+    else:
+        oneriler = [o for o in oneriler if o["puan"] >= ONERI_ESIK]
     n = max(0, int(n))                                   # davet edilebilen (portal hesabı olan) firma sınırın dışında kalmasın
     return {"oneriler": oneriler[:n] + [o for o in oneriler[n:] if o["hesap_var"]], "kaynak": ihtiyac["kaynak"]}
+
+
+AI_ADAY, AI_ESIK = 30, 40            # firms sent to the model; below this score a firm is not suggested
+_PUAN = {"type": "object", "properties": {"no": {"type": "integer"}, "puan": {"type": "integer"},
+         "kalemler": {"type": "array", "items": {"type": "integer"}}, "neden": {"type": "string"}}, "required": ["no", "puan", "kalemler", "neden"]}
+SEMA_SEC = {"type": "object", "properties": {"firmalar": {"type": "array", "items": _PUAN}}, "required": ["firmalar"]}
+
+
+def _anlam_yakin(p: dict, kalemler: list, kalem_id: int | None) -> list:
+    """Anahtar kelimesi tutmasa da işi talebe anlamca yakın firmalar (en çok 12)."""
+    k = [x for x in kalemler if kalem_id is None or x["id"] == kalem_id]
+    try:
+        return [a for a, _ in V.M._vektor.firma_ara(_duz_metin(p if kalem_id is None else {}, k)[:1000], 12)]
+    except Exception as e:
+        print(f"sp_ai: anlam araması: {type(e).__name__}")
+        return []
+
+
+def _ai_sec(p: dict, kalemler: list, aday: list, yakin: list) -> list | None:
+    """Kuralların ve anlam aramasının bulduğu firmaları yapay zekâ talebe göre puanlar. Cevap yoksa None (kural sırası kalır)."""
+    F = _firmalar()
+    ilk = [o for o in aday if o["puan"] >= ONERI_ESIK]
+    al = {o["anahtar"]: o for o in ilk[:AI_ADAY - 8]}
+    al.update({o["anahtar"]: o for o in aday if o["anahtar"] in yakin[:8]})
+    al.update({o["anahtar"]: o for o in ilk if o["hesap_var"] and len(al) < AI_ADAY + 10})   # firms that can be invited are always judged
+    l = [o for o in al.values() if o["anahtar"] in F]
+    if not l:
+        return None
+
+    def satir(i, o):
+        f = F[o["anahtar"]]
+        return (f"{i}. Alanları: {', '.join((list(f.get('alanlar') or ()) + list(f.get('sektorler') or ()))[:6]) or 'kayıtlı değil'}. "
+                f"Tanıtımı: {_yazi(f.get('aciklama'), 450) or 'yok'}. Belgeleri: {', '.join(list(f.get('sertifikalar') or ())[:5]) or 'bilinmiyor'}."
+                + (f" Kayıtlardan: {'; '.join(o['nedenler'][:4])}." if o["nedenler"] else ""))
+    kl = kalemler[:KALEM_SINIR]
+    istem = (f"TALEP:\n{_yazi(p.get('baslik'), 200)}\n{_yazi(p.get('aciklama'), 1800)}\n\nKALEMLER:\n"
+             + ("\n".join(f"{i}. {_yazi(' '.join(str(x) for x in (k.get('ad'), k.get('malzeme'), k.get('aciklama')) if x), 220)}" for i, k in enumerate(kl, 1)) or "yok")
+             + "\n\nFİRMALAR:\n" + "\n".join(satir(i, o) for i, o in enumerate(l, 1)))
+    try:
+        s = V.M._cv._sor(
+            "Sen OSTİM'de bir siparişi üretici firmalara dağıtan teknik satın alma uzmanısın. Her firmaya bu talebin işini yapabilme puanı ver (0-100). Ölçü: "
+            "90-100 asıl işi tam bu ve kaydında kanıtı var; 70-89 asıl işi bu türden; 40-69 işin bir bölümünü yapabilir; 0-39 uymuyor. Yalnız firmanın kaydına "
+            "dayan, benzer kelime yetmez, uydurma. kalemler: firmanın yapabileceği kalem numaraları. Talepte belge isteniyorsa belgesi olana daha yüksek puan ver. "
+            "neden: en çok 15 kelimelik bir cümle. Her firmaya puan ver.", _ostimai_sil(istem), SEMA_SEC, 3800)
+    except Exception as e:
+        print(f"sp_ai: firma seçimi: {type(e).__name__}: {e}")
+        return None
+    puan = {}
+    for x in (s or {}).get("firmalar") or ():
+        try:
+            no = int(x["no"]) - 1
+            if 0 <= no < len(l) and no not in puan:
+                puan[no] = (max(0, min(100, int(x["puan"]))), x)
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not puan:
+        return None
+    out = []
+    for i, o in enumerate(l):
+        if i not in puan:
+            continue
+        n, x = puan[i]
+        ad = [kl[k - 1]["ad"] for k in x.get("kalemler") or () if isinstance(k, int) and 0 < k <= len(kl)] if len(kl) > 1 else []
+        n = min(100, round(n * (0.5 if o["risk"] else 1) * o["carpan"]))      # bankruptcy notice and firm record still count
+        if n < AI_ESIK:
+            continue
+        neden = [_yazi(x.get("neden"), 180)] if x.get("neden") else []
+        neden += ["Yapabileceği kalemler: " + ", ".join(dict.fromkeys(ad))[:200]] if ad else []
+        out.append({**o, "puan": n, "nedenler": neden + o["nedenler"]})
+    out.sort(key=lambda o: (-o["puan"], not o["hesap_var"], V.M._tr_sira(o["ad"])))
+    return out
 
 
 def _ihtiyac(p: dict, kalemler: list) -> dict:
@@ -853,7 +930,7 @@ def _kalem_ihtiyaci(p: dict, kalemler: list, kalem_id: int | None) -> dict | Non
             "terimler": _liste(kural["arama_terimleri"] + [k["ad"], k["malzeme"]] + surec, 80)}
 
 
-def _puanla(ih: dict, profiller: dict, hesaplar: set, davetliler: set, sahip: str | None) -> list:
+def _puanla(ih: dict, profiller: dict, hesaplar: set, davetliler: set, sahip: str | None, yakin: list = ()) -> list:
     """Puan: ana işi (firma adı ya da sektörü istenen yetenek) +3; istenen iş için sitede ayrı sayfa +1 (her terim, en çok
     +3); panel profili +4; yetenek kesişimi +3 (her biri, en çok +6); faaliyet alanı/sektör/küme +2; sitede
     terim 1 sayfa +1, ≥2 sayfa +2; istenen sertifika +2 (her biri); ad/tanıtım +1. Risk kaydı puanı yarıya indirir.
@@ -873,11 +950,11 @@ def _puanla(ih: dict, profiller: dict, hesaplar: set, davetliler: set, sahip: st
         if a == sahip:
             continue
         m, pr = metinler[a], profiller.get(a)
-        puan, neden, yakin = 0, [], 0
+        puan, neden, yakinlik = 0, [], 0
         ad_metin = _kucuk(" . ".join([f.get("ad") or "", *(x for x, _ in m["sektor"])]))
         ana = next((y for y, ds in ana_re.items() if any(d.search(ad_metin) for d in ds)), None)
         if ana:
-            puan, yakin = puan + 3, 3
+            puan, yakinlik = puan + 3, 3
             neden.append(f"Ana işi: {ana}")
         es = _eslesen(desen, V.katla(" ".join((pr["urunler"], pr["malzemeler"], pr["kapasite"]))), kelimeler) \
             if pr else []
@@ -891,12 +968,12 @@ def _puanla(ih: dict, profiller: dict, hesaplar: set, davetliler: set, sahip: st
         alan = _alan_nedenleri(m, desen)
         if alan:
             puan += 2
-            yakin += len(alan)
+            yakinlik += len(alan)
             neden += alan
         s = site.get(a)
         if s and s["basliklar"]:
             puan += min(3, len(s["basliklar"]))
-            yakin += len(s["basliklar"])
+            yakinlik += len(s["basliklar"])
             neden.append("Sitesinde ayrı sayfası var: " + ", ".join(s["basliklar"][:3]))
         if s and s["sayfa"]:
             puan += 2 if s["sayfa"] >= 2 else 1
@@ -912,7 +989,8 @@ def _puanla(ih: dict, profiller: dict, hesaplar: set, davetliler: set, sahip: st
         risk = bool(f.get("risk"))
         if risk:
             puan /= 2
-        if puan >= ONERI_ESIK:                           # firma karnesi: gecikme, sorunlu ürün, devir, müşteri puanı
+        carpan = 1.0
+        if puan >= ONERI_ESIK or a in yakin:             # firma karnesi: gecikme, sorunlu ürün, devir, müşteri puanı
             try:
                 import sp_ek
                 carpan, ek_puan, kn = sp_ek.karne_etkisi(a)
@@ -921,9 +999,9 @@ def _puanla(ih: dict, profiller: dict, hesaplar: set, davetliler: set, sahip: st
             if kn:
                 puan = puan * carpan + ek_puan
                 neden.append(kn)
-        if puan < ONERI_ESIK:
+        if puan < ONERI_ESIK and a not in yakin:
             continue
-        out.append({"anahtar": a, "ad": f.get("ad") or a, "_yakin": yakin, "puan": int(puan) if float(puan).is_integer() else puan,
+        out.append({"anahtar": a, "ad": f.get("ad") or a, "_yakin": yakinlik, "carpan": carpan, "puan": int(puan) if float(puan).is_integer() else puan,
                     "nedenler": neden, "risk": risk, "risk_not": (f["risk"][0].get("baslik") or "") if risk else "",
                     "hesap_var": a in hesaplar, "davetli": a in davetliler, "kumeler": m["kumeler"],
                     "logo": f.get("logo") or "", "web": f.get("web") or "",
