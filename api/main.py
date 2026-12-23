@@ -3280,6 +3280,12 @@ def _temizlik(ctx):
     return ozet
 
 
+def _dil_isi(ctx):
+    import sp_dil
+    ctx.log("Yazılar toplanıyor.")
+    return sp_dil.calis(log=ctx.log, dur=ctx.durdu)
+
+
 def _tarif_isi(ctx):
     import site_ajan
     import tarifler
@@ -3344,6 +3350,8 @@ def _isleri_kur():
     I.ekle(I.Is("tarifler", "Site değişikliği denetimi", "Okuduğumuz sayfaların düzeni değişmiş mi diye bakar. Değişmişse yeni düzeni "
                 "kendisi öğrenir; öğrenemezse eski veriyi korur, WhatsApp'tan haber verir ve onaylı ajanı çağırır.", 1440,
                 _tarif_isi, ilk_dk=35, kaynak="ostim.org.tr + küme siteleri"))
+    I.ekle(I.Is("dil", "Dil sözlüğü", "Portal ve paneldeki yazıları İngilizce, Almanca ve Arapçaya bir kez çevirip saklar. Yeni yazı yoksa bir şey sormaz.",
+                1440, _dil_isi, ilk_dk=2, kaynak="kendi ekran yazılarımız"))
     I.ekle(I.Is("temizlik", "Temizlik", "Süresi dolan oturumlar, eski iş kayıtları ve eski önbellek.", 1440, _temizlik, ilk_dk=90))
     I.baslat()
 

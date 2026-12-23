@@ -21,3 +21,5 @@
 .pt-giris-ust { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 [dir=rtl] code, [dir=rtl] .pt-kod, [dir=rtl] input[type=tel], [dir=rtl] input[type=email], [dir=rtl] input[type=url] { direction: ltr; unicode-bidi: isolate; }
 [dir=rtl] .tablo th, [dir=rtl] .tablo td { text-align: start; }
+.menu-kutu .dil-sec, .pt-kisi-menu .dil-sec { margin: 0 10px 8px; width: calc(100% - 20px); }
+.dil-asil { display: block; margin-top: 4px; padding: 4px 0; border: 0; background: none; color: inherit; opacity: .75; font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; }

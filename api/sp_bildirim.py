@@ -491,6 +491,9 @@ def _bugun_gonderilen(c, simdi: float | None = None) -> int:
                      (_gun_basi(simdi or V.simdi()),)).fetchone()[0]
 
 
+EPOSTA_CEVIR = None          # set by sp_dil: (recipient, subject, text, html) -> the same in the recipient's language
+
+
 def eposta_kuyrukla(alici: str, konu: str, metin: str, html: str = "", anahtar: str = "", aralik_sn: int = 0) -> bool:
     """Gönderim açıksa kuyruğa alır. anahtar + aralik_sn: aynı anahtarla bekleyen ya da son aralik_sn içinde
     gönderilmiş e-posta varsa almaz. Günlük sınır doluysa kayıt `sinir` olarak düşer."""
@@ -501,6 +504,8 @@ def eposta_kuyrukla(alici: str, konu: str, metin: str, html: str = "", anahtar: 
     metin = (metin or "").strip() or konu
     if not html:
         html = sablon(konu, [p.strip() for p in re.split(r"\n\s*\n", metin) if p.strip()])[1]
+    if EPOSTA_CEVIR:
+        konu, metin, html = EPOSTA_CEVIR(alici, konu, metin, html)
     simdi = V.simdi()
     with V.baglan() as c:
         if anahtar and aralik_sn > 0 and c.execute(

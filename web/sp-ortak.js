@@ -771,7 +771,7 @@
       const ayniKisi = !ayir && onceki.gonderen_tur === m.gonderen_tur && onceki.gonderen_ad === m.gonderen_ad && Boolean(onceki.benim) === Boolean(m.benim) && Math.abs((m.olusturma || 0) - (onceki.olusturma || 0)) < 300;
       const kim = m.benim ? '<span class="sp-sr">Sen: </span>' : ayniKisi ? `<span class="sp-sr">${esc(m.gonderen_ad)}: </span>` : `<b class="sp-kim">${esc(m.gonderen_ad)}</b>`;
       const an = anNesne(m.olusturma);
-      return `${ayir ? `<div class="sp-gun" role="separator"><span>${esc(gunAdi(gun))}</span></div>` : ""}<div class="sp-mesaj${m.benim ? " benim" : ""}${m.gonderen_tur === "ostim" ? " ostim" : ""}${ayniKisi ? "" : " ilk"}${yeni ? " sp-gir-alt" : ""}" data-mesaj="${esc(m.id)}"><div class="sp-balon">${kim}<p>${esc(m.metin)}</p>${an ? `<time datetime="${an.toISOString()}" title="${esc(tarihSaat(m.olusturma))}">${esc(saat(m.olusturma))}</time>` : ""}</div></div>`;
+      return `${ayir ? `<div class="sp-gun" role="separator"><span>${esc(gunAdi(gun))}</span></div>` : ""}<div class="sp-mesaj${m.benim ? " benim" : ""}${m.gonderen_tur === "ostim" ? " ostim" : ""}${ayniKisi ? "" : " ilk"}${yeni ? " sp-gir-alt" : ""}" data-mesaj="${esc(m.id)}"><div class="sp-balon">${kim}<p${m.benim ? "" : " data-icerik"}>${esc(m.metin)}</p>${an ? `<time datetime="${an.toISOString()}" title="${esc(tarihSaat(m.olusturma))}">${esc(saat(m.olusturma))}</time>` : ""}</div></div>`;
     }
     function tumunuCiz() {
       liste.innerHTML = mesajlar.length

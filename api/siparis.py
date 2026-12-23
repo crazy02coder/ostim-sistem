@@ -784,3 +784,5 @@ import sp_kalite  # noqa: E402  kalite belgeleri ve OSTİM onayı
 router.include_router(sp_kalite.router)
 import sp_sira  # noqa: E402  sıradaki firmaya geçiş
 router.include_router(sp_sira.router)
+import sp_dil  # noqa: E402  portal and panel languages
+router.include_router(sp_dil.router)

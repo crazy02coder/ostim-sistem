@@ -616,7 +616,9 @@
       <a href="#profil">${ik("hesap")}Profil</a>
       <div class="mb" id="tema-et">Tema</div>
       <div class="secmeli" role="group" aria-labelledby="tema-et">${[["acik", "Açık"], ["koyu", "Koyu"], ["sistem", "Sistem"]].map(([k, a]) => `<button type="button" data-tema-sec="${k}" aria-pressed="false">${a}</button>`).join("")}</div>
+      ${window.SPDIL ? `<div class="mb">Dil</div>${SPDIL.secici()}` : ""}
       <hr><button type="button" data-cikis>${ik("cikis")}Çıkış yap</button>`;
+    window.SPDIL?.kaydet();
     temaDugmeleri();
   }
   const cekmece = $("#pt-cekmece"), yanDug = $("#pt-yan-dug"), yan = $("#rol-menu");
@@ -1714,7 +1716,7 @@
     }
     function projeHtml() {
       const p = D.proje || {};
-      return `${p.ozet ? `<div class="pt-ai-ozet">${ik("parilti")}<div><b>Kısa özet</b><p>${esc(p.ozet)}</p></div></div>` : ""}<p class="pt-metin">${esc(p.aciklama || "")}</p>`;
+      return `${p.ozet ? `<div class="pt-ai-ozet">${ik("parilti")}<div><b>Kısa özet</b><p>${esc(p.ozet)}</p></div></div>` : ""}<p class="pt-metin" data-icerik>${esc(p.aciklama || "")}</p>`;
     }
     function yanHtml() {
       const p = D.proje || {};
@@ -1754,7 +1756,7 @@
     }
     const satirHtml = (k, i) => `<fieldset class="pt-cevap-satir" data-i="${i}">
         <legend><b>${esc(k.ad)}</b>${S.turCip(k.tur)}<span>İstenen: ${esc(S.sayi(k.miktar))} ${esc(k.birim)}${k.malzeme ? ` · ${esc(k.malzeme)}` : ""}</span></legend>
-        ${k.aciklama ? `<p class="kucuk pt-satir-aciklama">${esc(k.aciklama)}</p>` : ""}
+        ${k.aciklama ? `<p class="kucuk pt-satir-aciklama" data-icerik>${esc(k.aciklama)}</p>` : ""}
         <div class="pt-cevap-alanlar">
           ${alan({ ad: `c${i}-adet`, etiket: `Yapabileceğiniz miktar (${k.birim || "adet"})`, deger: Number(k.adet) > 0 ? sayiYaz(k.adet) : "", ipucu: `En çok ${S.sayi(k.miktar)}`, oz: 'inputmode="decimal" autocomplete="off" maxlength="16"', ek: `<button type="button" class="dug kucuk pt-tamami" data-tamami="${i}" aria-label="${esc(`${k.ad}: istenen miktarın tamamı`)}">Tamamı</button>` })}
           ${alan({ ad: `c${i}-fiyat`, etiket: `Birim fiyat (${{ USD: "dolar", EUR: "euro" }[D.para_birimi] || "TL"})`, deger: Number(k.birim_fiyat) > 0 ? sayiYaz(k.birim_fiyat) : "", oz: 'inputmode="decimal" autocomplete="off" maxlength="16"' })}

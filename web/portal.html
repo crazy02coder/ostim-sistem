@@ -17,16 +17,17 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
 <link rel="stylesheet" href="/static/portal.css?v=7">
 <link rel="stylesheet" href="/static/portal-uretim.css?v=5">
 <link rel="stylesheet" href="/static/portal-kapasite.css?v=3">
-<script src="/static/sp-ortak.js?v=26" defer></script>
+<script src="/static/sp-dil.js?v=1" data-sayfa="portal"></script>
+<script src="/static/sp-ortak.js?v=27" defer></script>
 <script src="/static/sp-kalite.js?v=1" defer></script>
 <script src="/static/sp-dfm.js?v=1" defer></script>
 <script src="/static/sp-3b.js?v=4" defer></script>
 <script src="/static/portal-uretim.js?v=10" defer></script>
 <script src="/static/portal-kapasite.js?v=2" defer></script>
-<script src="/static/portal.js?v=12" defer></script>
+<script src="/static/portal.js?v=13" defer></script>
 <link rel="stylesheet" href="/static/arayuz.css?v=3">
 <link rel="stylesheet" href="/static/portal-alan.css?v=2">
-<link rel="stylesheet" href="/static/sp-ek.css?v=1">
+<link rel="stylesheet" href="/static/sp-ek.css?v=2">
 </head>
 <body>
 <a class="atla" href="#icerik" data-atla>İçeriğe geç</a>
@@ -60,7 +61,7 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
   </div>
 
   <div class="pt-giris-yan">
-    <div class="pt-giris-ust"><button type="button" class="sp-ikon-dug kucuk" id="tema-dug" aria-pressed="false" aria-label="Koyu tema"></button></div>
+    <div class="pt-giris-ust"><span data-dil-yer></span><button type="button" class="sp-ikon-dug kucuk" id="tema-dug" aria-pressed="false" aria-label="Koyu tema"></button></div>
     <div class="kart pt-giris-kart" id="giris-kart" tabindex="-1">
       <div class="uyari amber pt-giris-not" id="giris-not" role="status" hidden><span></span></div>
       <div class="sekmeler pt-sekmeler pt-rol-sekme" role="tablist" aria-label="Hesap türü">
@@ -320,7 +321,7 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
   </div>
 </div>
 
-<dialog class="pt-kvkk" id="kvkk-pencere" aria-labelledby="kvkk-baslik">
+<dialog class="pt-kvkk" id="kvkk-pencere" data-dil-yok aria-labelledby="kvkk-baslik">
   <div class="pt-kvkk-ust">
     <h2 id="kvkk-baslik">Kişisel verilerin korunması aydınlatma metni</h2>
     <button type="button" class="sp-ikon-dug kucuk" data-kapat aria-label="Kapat" data-ikon="kapat"></button>

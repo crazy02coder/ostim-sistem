@@ -756,7 +756,7 @@
     pan.innerHTML = `<div class="izgara i-21 sp-p-ozet">
       <div class="sp-p-sutun">
         <div class="kart"><div class="kart-bas"><h2 class="sp-p-h2">Açıklama</h2></div>
-          <div class="sp-p-metin">${P.aciklama ? satirlar(P.aciklama) : '<span class="kucuk">Açıklama yazılmamış.</span>'}</div>
+          <div class="sp-p-metin"${P.aciklama ? " data-icerik" : ""}>${P.aciklama ? satirlar(P.aciklama) : '<span class="kucuk">Açıklama yazılmamış.</span>'}</div>
           ${P.red_not ? `<div class="uyari amber">${ik("uyari")}<div><b>Ret notu</b><br>${satirlar(P.red_not)}</div></div>` : ""}</div>
         <div class="kart"><div class="kart-bas"><h2 class="sp-p-h2">Kalemler <span class="sp-p-adet">${sayi((P.kalemler || []).length)}</span></h2>${P.izin?.kalem ? `<button class="dug kucuk hayalet" type="button" data-sp-sekme-ac="inceleme">${ik("duzenle")} Düzenle</button>` : ""}</div>${kalemTablo(P.kalemler)}</div>
         <div class="kart"><div class="kart-bas"><h2 class="sp-p-h2">Dosyalar <span class="sp-p-adet">${sayi((P.dosyalar || []).length)}</span></h2></div>${dosyaListe(P)}</div>

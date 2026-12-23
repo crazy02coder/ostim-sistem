@@ -2214,6 +2214,7 @@ function kisiMenuCiz() {
   $("#kisi-menu").innerHTML = `<div class="mb">${esc(BEN?.ad || "")}<div class="kucuk" style="font-weight:450">${BEN?.admin ? "Yönetici" : "Kullanıcı"}</div></div><hr>
     <a href="#hesap">${ik("hesap")} Hesabım</a>
     <div class="mb">Tema</div><div class="secmeli">${[["acik", "Açık"], ["koyu", "Koyu"], ["sistem", "Sistem"]].map(([k, a]) => `<button class="${t === k ? "on" : ""}" data-tema-sec="${k}">${a}</button>`).join("")}</div>
+    ${window.SPDIL ? `<div class="mb">Dil</div>${SPDIL.secici()}` : ""}
     <a href="/" target="_blank" rel="noopener">${ik("sohbet")} Sohbet sayfası</a><hr>
     <button data-cikis>${ik("cikis")} Çıkış yap</button>`;
 }
