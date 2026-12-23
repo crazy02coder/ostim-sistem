@@ -1,0 +1,23 @@
+/* Later additions shared by portal and panel: manufacturability list, quality documents, firm applications, language menu */
+.sp-dfm { margin: 12px 0; }
+.sp-dfm h3 { margin: 0 0 6px; font-size: .95rem; }
+.sp-dfm ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sp-dfm button { display: grid; gap: 2px; width: 100%; text-align: start; padding: 10px 12px; border: 1px solid #f0c9c8; border-inline-start: 4px solid #e31d1a; border-radius: 8px; background: #fff6f5; color: #231f20; font: inherit; cursor: pointer; }
+.sp-dfm button:disabled { cursor: default; opacity: 1; }
+.sp-dfm button[aria-pressed=true] { background: #ffe3e1; }
+.sp-dfm button:focus-visible { outline: 2px solid #e31d1a; outline-offset: 2px; }
+.sp-dfm button span { font-size: .86rem; line-height: 1.4; }
+.sp-dfm-iyi { margin: 0; font-size: .88rem; }
+.sp-kal-istek .onay span small { display: block; opacity: .75; }
+.sp-kal-not, .sp-kal-yukle label { display: grid; gap: 5px; font-size: .84rem; font-weight: 600; }
+.sp-kal-yukle { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; margin-top: 12px; }
+.sp-kal-sec, .sp-kal-dug { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.sp-kal-dug { gap: 6px; }
+.bas-kart { margin-bottom: 16px; }
+.bas-onay { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; }
+.bas-eski > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+.sp-itiraz { font-size: .84rem; margin: 6px 0 0; }
+.dil-sec { min-height: 36px; border: 1px solid var(--cizgi, #d9dce0); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: .84rem; padding: 0 8px; }
+.pt-giris-ust { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+[dir=rtl] code, [dir=rtl] .pt-kod, [dir=rtl] input[type=tel], [dir=rtl] input[type=email], [dir=rtl] input[type=url] { direction: ltr; unicode-bidi: isolate; }
+[dir=rtl] .tablo th, [dir=rtl] .tablo td { text-align: start; }

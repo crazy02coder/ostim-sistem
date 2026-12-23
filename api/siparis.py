@@ -409,7 +409,8 @@ def _ayar_gorunumu() -> dict:
             "whatsapp": {"acik": bool(a["wa_acik"]), "bagli": bagli, "hitap": hitap, "bugun": (d.get("wa") or {}).get("gonderildi", 0),
                          "bekleyen": (d.get("wa") or {}).get("bekliyor", 0), "hata": (d.get("wa") or {}).get("hata", 0)},
             "portal_url": a["portal_url"],
-            "havale": {"banka": a["banka"], "iban": a["iban"], "hesap_ad": a["hesap_ad"], "pesinat": a["pesinat"]}}
+            "havale": {"banka": a["banka"], "iban": a["iban"], "hesap_ad": a["hesap_ad"], "pesinat": a["pesinat"]},
+            "kurallar": {k: a[k] for k in ("itiraz_gun", "ek_tatil", "sira_saat", "sira_oto")}}
 
 
 def _iban(s: str) -> str:
@@ -446,7 +447,9 @@ def panel_sp_ayar_kaydet(eposta_acik: str | None = Form(None), adres: str | None
                          ad: str | None = Form(None), sifre: str | None = Form(None), sifre_sil: str | None = Form(None),
                          ostim_eposta: str | None = Form(None), wa_acik: str | None = Form(None),
                          portal_url: str | None = Form(None), banka: str | None = Form(None), iban: str | None = Form(None),
-                         hesap_ad: str | None = Form(None), pesinat: str | None = Form(None), u: dict = Depends(Y.admin)):
+                         hesap_ad: str | None = Form(None), pesinat: str | None = Form(None), itiraz_gun: str | None = Form(None),
+                         ek_tatil: str | None = Form(None), sira_saat: str | None = Form(None), sira_oto: str | None = Form(None),
+                         u: dict = Depends(Y.admin)):
     """Yalnız gönderilen alanlar değişir; şifre boşsa korunur ve hiçbir yanıtta dönmez."""
     yeni = {}
     if adres is not None:
@@ -469,6 +472,23 @@ def panel_sp_ayar_kaydet(eposta_acik: str | None = Form(None), adres: str | None
         if p is None or not 0 <= p <= 100:
             raise HTTPException(400, "Peşinat 0 ile 100 arasında olmalı.")
         yeni["pesinat"] = p
+    if itiraz_gun is not None:
+        g = I.tam_sayi(itiraz_gun)
+        if g is None or not 0 <= g <= 60:
+            raise HTTPException(400, "İtiraz süresi 0 ile 60 iş günü arasında olmalı.")
+        yeni["itiraz_gun"] = g
+    if sira_saat is not None:
+        g = I.sayi_oku(sira_saat)
+        if g is None or not 0 <= g <= 100:
+            raise HTTPException(400, "Sıradaki firma süresi 0 ile 100 saat arasında olmalı.")
+        yeni["sira_saat"] = g
+    if sira_oto is not None:
+        yeni["sira_oto"] = I.evet(sira_oto)
+    if ek_tatil is not None:
+        gunler = [x for x in re.split(r"[\s,;]+", ek_tatil) if x]
+        if len(gunler) > 100 or any(not V.iso_tarih(x) for x in gunler):
+            raise HTTPException(400, "Ek tatilleri 2029-02-14 biçiminde yaz.")
+        yeni["ek_tatil"] = sorted(set(gunler))
     if eposta_acik is not None:
         yeni["eposta_acik"] = I.evet(eposta_acik)
     if wa_acik is not None:
@@ -556,11 +576,12 @@ def portal_talepler(k: dict = Depends(Y.portal_tam)):
 @router.post("/api/portal/talep", dependencies=_O)
 def portal_talep_ac(baslik: str = Form(""), aciklama: str = Form(""), kalemler: str = Form(""), butce: str = Form(""),
                     para_birimi: str = Form(""), baslangic: str = Form(""), bitis: str = Form(""),
-                    teslim_adres: str = Form(""), k: dict = Depends(Y.portal_tam)):
+                    teslim_adres: str = Form(""), kalite: str | None = Form(None), k: dict = Depends(Y.portal_tam)):
     t = I.talep_oku(baslik, aciklama, kalemler, butce, para_birimi, baslangic, bitis)
     with I.yaz() as c:
         pid = I.talep_olustur(c, k, t)
         sp_ek.adres_yaz(c, pid, teslim_adres)
+        sp_kalite.istek_yaz(c, pid, kalite)
     _sessiz(B.yenile, k["alici"], pid, "talep")
     return {"talep": _talep(pid, k)}
 
@@ -568,13 +589,15 @@ def portal_talep_ac(baslik: str = Form(""), aciklama: str = Form(""), kalemler: 
 @router.post("/api/portal/talep/{pid}/guncelle", dependencies=_O)
 def portal_talep_guncelle(pid: int, baslik: str = Form(""), aciklama: str = Form(""), kalemler: str = Form(""),
                           butce: str = Form(""), para_birimi: str = Form(""), baslangic: str = Form(""),
-                          bitis: str = Form(""), teslim_adres: str | None = Form(None), k: dict = Depends(Y.portal_tam)):
+                          bitis: str = Form(""), teslim_adres: str | None = Form(None), kalite: str | None = Form(None),
+                          k: dict = Depends(Y.portal_tam)):
     t = I.talep_oku(baslik, aciklama, kalemler, butce, para_birimi, baslangic, bitis)
     with I.yaz() as c:
         pr = I.talep_al(c, pid, k)
         I.talep_guncelle(c, pr, t)
         if teslim_adres is not None:
             sp_ek.adres_yaz(c, pid, teslim_adres)
+        sp_kalite.istek_yaz(c, pid, kalite)
     _yenile(k, pr, "talep")
     return {"talep": _talep(pid, k)}
 
@@ -755,3 +778,9 @@ import sp_ek  # noqa: E402  ödeme, karne, uyarı, rapor, puan, adres, hasar fot
 router.include_router(sp_ek.router)
 import sp_fiyat  # noqa: E402  anında tahmini fiyat
 router.include_router(sp_fiyat.router)
+import sp_basvuru  # noqa: E402  firma başvurusu
+router.include_router(sp_basvuru.router)
+import sp_kalite  # noqa: E402  kalite belgeleri ve OSTİM onayı
+router.include_router(sp_kalite.router)
+import sp_sira  # noqa: E402  sıradaki firmaya geçiş
+router.include_router(sp_sira.router)

@@ -500,9 +500,9 @@ def kalan_ac(c, pr: dict) -> int:
     simdi, bugun = V.simdi(), V.bugun_iso()
     bitis = pr["bitis"] if pr["bitis"] and pr["bitis"] > bugun else V.gun_ekle(gun=30)
     yeni = c.execute("insert into proje(sahip_tur, sahip_id, baslik, aciklama, para_birimi, baslangic, bitis, durum, olusturma, "
-                     "guncelleme, gonderim, kaynak_id) values (?,?,?,?,?,?,?,'incelemede',?,?,?,?)",
+                     "guncelleme, gonderim, kaynak_id, kalite, kalite_kapi) values (?,?,?,?,?,?,?,'incelemede',?,?,?,?,?,?)",
                      (pr["sahip_tur"], pr["sahip_id"], f"{pr['baslik'][:140]} (kalan miktar)", pr["aciklama"], pr["para_birimi"],
-                      bugun, bitis, simdi, simdi, simdi, pr["id"])).lastrowid
+                      bugun, bitis, simdi, simdi, simdi, pr["id"], pr.get("kalite") or "", pr.get("kalite_kapi"))).lastrowid
     V.kod_ver(c, yeni)
     for sira, k in enumerate(x for x in kalem_listesi(c, pr["id"]) if x["id"] in eksik):
         _kalem_ekle(c, yeni, sira, {**k, "miktar": eksik[k["id"]]})
@@ -606,7 +606,8 @@ def davet_et(c, pr: dict, F: dict, firmalar, cevap_son, notu, eden: str) -> list
         if d:
             c.execute("delete from davet_kalem where davet_id=?", (d["id"],))
             c.execute("update davet set durum='bekliyor', firma_ad=?, cevap_son=?, notu=?, davet_eden=?, ret_sebep='', "
-                      "cevap_giren='', cevap_tarih=null where id=?", (F[a]["ad"], son, notu, eden, d["id"]))
+                      "cevap_giren='', cevap_tarih=null, davet_z=? where id=?", (F[a]["ad"], son, notu, eden, simdi, d["id"]))
+            c.execute("delete from davet_sira where davet_id=?", (d["id"],))
             c.execute("delete from uyari_izi where anahtar in (?,?)", (f"davet:{d['id']}:24s", f"davet:{d['id']}:gecti"))
             c.execute("delete from davet_sonra where davet_id=?", (d["id"],))
             eklenen.append(d["id"])
@@ -1144,6 +1145,8 @@ def panel_izin(pr: dict, o: dict, kalem_sayisi: int, ai_calisiyor: bool) -> dict
 
 def proje_panel(c, pid, okuyan: str) -> dict:
     """ProjePanel (panel detay görünümü)."""
+    import sp_kalite
+    import sp_sira
     pr = panel_proje(c, pid)
     p = pay_yukle(c, pid)
     o = pay_ozet(p)
@@ -1164,7 +1167,7 @@ def proje_panel(c, pid, okuyan: str) -> dict:
             "select id, tutar, maliyet, teslim, notu, tarih, karar, karar_tarih, karar_not, kapsam "
             "from teklif_gecmis where proje_id=? order by id desc", (pid,))],
         "kanallar": panel_kanallari(c, pid, p["davetler"], okuyan),
-        "izin": izin,
+        "izin": izin, "sira": sp_sira.panel_listesi(c, pr), "kalite": sp_kalite.istek(pr),
     }
 
 
@@ -1210,6 +1213,7 @@ def _musteri_teklifi(c, pr: dict) -> dict | None:
 
 def talep_detay(c, pr: dict, kim: dict) -> dict:
     """TalepDetay (sahibin görünümü; firma adı yok)."""
+    import sp_kalite
     import sp_uretim
     pid = pr["id"]
     ilk_davet = c.execute("select min(olusturma) from davet where proje_id=?", (pid,)).fetchone()[0]
@@ -1221,7 +1225,7 @@ def talep_detay(c, pr: dict, kim: dict) -> dict:
         "dosyalar": [dosya_nesne(r, panel=False) for r in c.execute("select * from dosya where proje_id=? order by id", (pid,))],
         "adimlar": adimlar(pr, ilk_davet), "teklif": _musteri_teklifi(c, pr), "red_not": pr["red_not"],
         "izin": talep_izin(pr), "okunmamis": okunmamis(c, kim["alici"], pid, "musteri", panel=False),
-        "uretim": sp_uretim.musteri_gorunumu(c, pr),
+        "uretim": sp_uretim.musteri_gorunumu(c, pr), "kalite": sp_kalite.istek(pr),
     }
 
 

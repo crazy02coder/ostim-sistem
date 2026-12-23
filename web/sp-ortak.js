@@ -1138,6 +1138,7 @@
       ? (webMi(takip) ? `<a class="dug kucuk" href="${esc(takip)}" target="_blank" rel="noopener noreferrer">${ik("goz")} İşi aç ve incele<span class="sr"> (yeni sekmede açılır)</span></a>` : `<span>Bağlantı: ${esc(takip)}</span>`)
       : `<span>${kim === "panel" && s.aktarma ? "Firmanın kargo no" : "Kargo ya da irsaliye no"}: <b>${esc(takip)}</b></span>`;
     const kismi = s.alinan > 0 && !bitti ? `<p class="sp-sv-not">${ik("tik")}<span>${sayi(s.alinan)} ${b} sorunsuz teslim alındı.</span></p>` : "";
+    const itiraz = s.itiraz && !(s.bekleyen > 0) ? `<p class="sp-sv-not sp-itiraz">${ik("saat")}<span>${s.itiraz.acik ? `İtiraz için ${sayi(s.itiraz.kalan)} iş günü kaldı, son gün ${esc(tarih(s.itiraz.son))}.` : `İtiraz süresi ${esc(tarih(s.itiraz.son))} günü doldu.`}</span></p>` : "";
     const ayri = kim === "musteri" && s.ayrilan > 0 ? `<p class="sp-sv-not">${ik("uyari")}<span>OSTİM kontrolünde ${sayi(s.ayrilan)} ${b} sorunlu bulundu, size gönderilmedi.</span></p>` : "";
     const sorunlar = (s.sorunlar || []).map(t => {
       const acik = t.durum === "acik", tad = dij ? "Düzeltme istendi" : t.tur_ad;
@@ -1149,7 +1150,7 @@
     }).join("");
     return `<article class="sp-sv d-${esc(s.durum)}"><header><div><b>${sayi(s.adet)} ${b} ${esc(s.kalem_ad)}</b>${kim === "panel" && s.firma_ad ? `<small>${esc(s.firma_ad)}</small>` : ""}</div><span class="cip ${ton}">${esc(ad)}</span></header>
       <ol class="sp-sv-adim${adim.length===4 ? " yol" : ""}" style="--adim:${adim.length}">${adim.map(([a, d, z]) => `<li class="${d}"${d === "simdi" ? ' aria-current="step"' : ""}><i aria-hidden="true">${d === "tamam" ? ik("tik") : d === "sorun" ? ik("uyari") : ""}</i><span><b>${a}</b>${z ? `<small>${esc(tarihSaat(z))}</small>` : d === "simdi" ? "<small>Bekleniyor</small>" : ""}</span></li>`).join("")}</ol>
-      ${no ? `<div class="sp-sv-no">${ik(dij ? "belge" : "kamyon")}${no}</div>` : ""}${mno}${ayri}${kismi}${sorunlar ? `<ul class="sp-sv-sorun">${sorunlar}</ul>` : ""}${dugme?.(s) || ""}</article>`;
+      ${no ? `<div class="sp-sv-no">${ik(dij ? "belge" : "kamyon")}${no}</div>` : ""}${mno}${ayri}${kismi}${itiraz}${sorunlar ? `<ul class="sp-sv-sorun">${sorunlar}</ul>` : ""}${dugme?.(s) || ""}</article>`;
   }
 
   window.SPO = {

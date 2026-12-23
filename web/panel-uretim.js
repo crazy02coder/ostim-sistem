@@ -662,6 +662,7 @@
       <nav class="is-nav" aria-label="Üretim bölümleri" hidden></nav>
       <section class="kart" hidden><h2 class="sp-p-h2">Firmaların işleri</h2><div data-u-b="serit"></div></section>
       <section class="kart" hidden><h2 class="sp-p-h2">Gönderimler ve teslim alma</h2><div data-u-b="gon"></div></section>
+      <section class="kart" hidden><h2 class="sp-p-h2">OSTİM onayı ve kalite belgeleri</h2><div data-u-b="kalite"></div></section>
       <section class="kart" hidden><h2 class="sp-p-h2">Kargo hareketleri</h2><div data-u-b="kargo"></div></section>
       <section class="kart" hidden><h2 class="sp-p-h2">Yedek firma çağrıları</h2><div data-u-b="yedek"></div></section>
       <section class="kart" hidden><h2 class="sp-p-h2">Fotoğraflar</h2><div data-u-b="foto"></div></section>
@@ -669,7 +670,7 @@
     const K = kap.firstElementChild, B = ad => $(`[data-u-b="${ad}"]`, K);
     const bolum = (ad, html) => { const el = B(ad); el.parentElement.hidden = !html; yaz(el, html); };
     const nav = K.querySelector(".is-nav");
-    const bolumler = [["serit","Firma işleri"],["gon","Gönderimler"],["kargo","Kargo hareketleri"],["yedek","Yedek firmalar"],["foto","Fotoğraflar"],["gecmis","Geçmiş"]];
+    const bolumler = [["serit","Firma işleri"],["gon","Gönderimler"],["kalite","OSTİM onayı"],["kargo","Kargo hareketleri"],["yedek","Yedek firmalar"],["foto","Fotoğraflar"],["gecmis","Geçmiş"]];
     let secili = "serit";
     function bolumSec(kod) {
       secili = kod;
@@ -701,6 +702,7 @@
       const sv = D.sevkiyatlar || [], bitik = s => S.sevkBitti(s);
       const suren = sv.filter(s => !bitik(s)), biten = sv.filter(bitik);
       bolum("gon", sv.length ? `${gonderimHtml(suren, { yazar, on: "svs", adres: D.proje?.teslim_adres }) || '<p class="kucuk sp-u-yok">Yolda ya da karar bekleyen gönderim yok.</p>'}${biten.length ? `<details class="sp-p-ac sp-u-bitik" data-u-ac="sv-biten"><summary>Tamamlanan gönderimler (${sayi(biten.length)})</summary>${gonderimHtml(biten, { yazar, on: "svb" })}</details>` : ""}` : "");
+      if (window.SPKAL) { B("kalite").parentElement.hidden = false; SPKAL.panel(B("kalite"), pid); }
       bolum("kargo", (D.kargo || []).map(g => S.kargo(g, { kim: "panel", son: Infinity, baslik: `${g.firma_ad}, ${g.kalem_ad}` })).join(""));
       bolum("yedek", y.length ? `<div class="sp-u-yedekler">${acik.map(x => yedekKart(x, yazar)).join("")}${eski.length ? `<details class="sp-p-ac" data-u-ac="eski-yedek"><summary>Kapanan çağrılar (${sayi(eski.length)})</summary><div class="sp-u-yedekler">${eski.map(x => yedekKart(x, false)).join("")}</div></details>` : ""}</div>` : "");
       bolum("foto", (D.fotolar || []).length ? fotoHtml(D.fotolar, { yazar, firma: true }) : '<p class="kucuk sp-u-yok">Henüz fotoğraf yok. Firmalar portaldan ekler; sen de bir firmanın satırına basıp ekleyebilirsin.</p>');

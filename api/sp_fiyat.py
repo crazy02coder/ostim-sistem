@@ -8,11 +8,14 @@ kendi modelimizi eğitmek için. Tahmin bağlayıcı değildir; kesin fiyatı OS
 from __future__ import annotations
 
 import json
+import re
 import time
+import traceback
 
 from fastapi import APIRouter, Depends, Form, HTTPException
 
 import sp_ai as A
+import sp_bildirim as B
 import sp_is as I
 import sp_veri as V
 import sp_yetki as Y
@@ -109,6 +112,14 @@ def fiyat_tahmini(pid: str = Form(""), parca: str = Form(""), surec: str = Form(
         c.execute("insert into fiyat_tahmin(proje_id, kim_tur, kim_id, girdi, cevap, model, olusturma) values (?,?,?,?,?,?,?)",
                   (girdi.get("talep") and p or None, k["tur"], str(k["id"]), json.dumps(girdi, ensure_ascii=False),
                    json.dumps(cevap, ensure_ascii=False), model, time.time()))
+    t = re.search(r"\d+(?:[.,]\d+)?", girdi["tolerans"])
+    mm = float(t.group().replace(",", ".")) * (0.001 if re.search(r"mikron|micron|[µμ]", girdi["tolerans"], re.I) else 1) if t else 0
+    if 0 < mm < 0.01 and girdi.get("talep"):
+        try:
+            B.bildir("ostim", "kalite", "Çok dar tolerans istendi", f"{girdi['talep']['baslik']}: {girdi['tolerans']}. Bu parçayı OSTİM kendisi incelemeli.",
+                     p, f"#projeler?id={p}")
+        except Exception:
+            traceback.print_exc()
     return {**cevap, "model": model, "not": "Tahmini aralıktır. Kesin fiyatı OSTİM firmaları teklifle verir."}
 
 

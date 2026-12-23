@@ -17,13 +17,16 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
 <link rel="stylesheet" href="/static/portal.css?v=7">
 <link rel="stylesheet" href="/static/portal-uretim.css?v=5">
 <link rel="stylesheet" href="/static/portal-kapasite.css?v=3">
-<script src="/static/sp-ortak.js?v=25" defer></script>
-<script src="/static/sp-3b.js?v=3" defer></script>
-<script src="/static/portal-uretim.js?v=9" defer></script>
+<script src="/static/sp-ortak.js?v=26" defer></script>
+<script src="/static/sp-kalite.js?v=1" defer></script>
+<script src="/static/sp-dfm.js?v=1" defer></script>
+<script src="/static/sp-3b.js?v=4" defer></script>
+<script src="/static/portal-uretim.js?v=10" defer></script>
 <script src="/static/portal-kapasite.js?v=2" defer></script>
-<script src="/static/portal.js?v=11" defer></script>
+<script src="/static/portal.js?v=12" defer></script>
 <link rel="stylesheet" href="/static/arayuz.css?v=3">
 <link rel="stylesheet" href="/static/portal-alan.css?v=2">
+<link rel="stylesheet" href="/static/sp-ek.css?v=1">
 </head>
 <body>
 <a class="atla" href="#icerik" data-atla>İçeriğe geç</a>
@@ -166,6 +169,83 @@ try { const t = localStorage.getItem("ostim-tema") || "acik";
           <p class="pt-form-hata" role="alert" data-form-hata></p>
           <button type="submit" class="dug ana pt-tam" data-bekle="Giriş yapılıyor…">Giriş yap</button>
           <p class="pt-not" data-ikon="kalkan">Hesabınızı OSTİM açar. Kullanıcı adınız ve ilk şifreniz size OSTİM tarafından iletilir.</p>
+          <p class="pt-gecis">Hesabınız yok mu? <a href="#basvuru">Firma başvurusu yapın</a></p>
+        </form>
+
+        <form id="f-basvuru" class="pt-form" novalidate hidden>
+          <h2>Firma başvurusu</h2>
+          <p class="pt-form-alt">Firmanız OSTİM siparişlerinden iş alsın. OSTİM başvurunuzu inceler, onaylayınca hesabınız açılır.</p>
+          <div class="alan-g pt-alan">
+            <label for="b-unvan">Şirket unvanı</label>
+            <input class="g" id="b-unvan" name="unvan" aria-required="true" aria-describedby="h-b-unvan" type="text" autocomplete="organization" maxlength="160">
+            <span class="pt-alan-hata" id="h-b-unvan" data-hata="unvan"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-vergi">Vergi numarası</label>
+            <input class="g" id="b-vergi" name="vergi_no" aria-required="true" aria-describedby="h-b-vergi" type="text" inputmode="numeric" autocomplete="off" maxlength="11">
+            <span class="pt-alan-hata" id="h-b-vergi" data-hata="vergi_no"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-ad">Yetkilinin adı soyadı</label>
+            <input class="g" id="b-ad" name="ad" aria-required="true" aria-describedby="h-b-ad" type="text" autocomplete="name" maxlength="40">
+            <span class="pt-alan-hata" id="h-b-ad" data-hata="ad"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-eposta">E-posta</label>
+            <input class="g" id="b-eposta" name="eposta" aria-required="true" aria-describedby="h-b-eposta" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="120">
+            <span class="pt-alan-hata" id="h-b-eposta" data-hata="eposta"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-telefon">Telefon</label>
+            <input class="g" id="b-telefon" name="telefon" aria-required="true" aria-describedby="h-b-telefon" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+            <span class="pt-alan-hata" id="h-b-telefon" data-hata="telefon"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-web">Web sitesi <small class="pt-istege">(isteğe bağlı)</small></label>
+            <input class="g" id="b-web" name="web" aria-describedby="h-b-web" type="text" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" maxlength="200">
+            <span class="pt-alan-hata" id="h-b-web" data-hata="web"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-adres">Adres</label>
+            <textarea class="g" id="b-adres" name="adres" rows="2" aria-required="true" aria-describedby="h-b-adres" autocomplete="street-address" maxlength="300"></textarea>
+            <span class="pt-alan-hata" id="h-b-adres" data-hata="adres"></span>
+          </div>
+          <label class="onay"><input type="checkbox" name="ostimde" value="1"><span>Firmamız OSTİM bölgesinde</span></label>
+          <div class="alan-g pt-alan">
+            <label for="b-urunler">Ne üretiyorsunuz?</label>
+            <small class="pt-ipucu" id="i-b-urunler">Örnek: Paslanmaz flanş, mil, kaynaklı gövde</small>
+            <textarea class="g" id="b-urunler" name="urunler" rows="3" aria-required="true" aria-describedby="i-b-urunler h-b-urunler" maxlength="1000"></textarea>
+            <span class="pt-alan-hata" id="h-b-urunler" data-hata="urunler"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-makineler">Makineleriniz ve kapasiteniz <small class="pt-istege">(isteğe bağlı)</small></label>
+            <small class="pt-ipucu" id="i-b-makineler">Örnek: 2 CNC torna, 1 dik işlem merkezi</small>
+            <textarea class="g" id="b-makineler" name="makineler" rows="3" aria-describedby="i-b-makineler h-b-makineler" maxlength="1000"></textarea>
+            <span class="pt-alan-hata" id="h-b-makineler" data-hata="makineler"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-malzemeler">Çalıştığınız malzemeler <small class="pt-istege">(isteğe bağlı)</small></label>
+            <input class="g" id="b-malzemeler" name="malzemeler" aria-describedby="h-b-malzemeler" type="text" maxlength="500" autocomplete="off">
+            <span class="pt-alan-hata" id="h-b-malzemeler" data-hata="malzemeler"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-belgeler">Kalite belgeleriniz <small class="pt-istege">(isteğe bağlı)</small></label>
+            <small class="pt-ipucu" id="i-b-belgeler">Örnek: ISO 9001, EN 1090</small>
+            <input class="g" id="b-belgeler" name="sertifikalar" aria-describedby="i-b-belgeler h-b-belgeler" type="text" maxlength="500" autocomplete="off">
+            <span class="pt-alan-hata" id="h-b-belgeler" data-hata="sertifikalar"></span>
+          </div>
+          <div class="alan-g pt-alan">
+            <label for="b-not">Eklemek istedikleriniz <small class="pt-istege">(isteğe bağlı)</small></label>
+            <textarea class="g" id="b-not" name="notu" rows="2" aria-describedby="h-b-not" maxlength="1000"></textarea>
+            <span class="pt-alan-hata" id="h-b-not" data-hata="notu"></span>
+          </div>
+          <div class="pt-alan">
+            <label class="onay pt-kvkk-onay"><input type="checkbox" name="kvkk" value="1" aria-required="true" aria-describedby="h-b-kvkk"><span><button type="button" class="pt-bag" data-kvkk>Aydınlatma metnini</button> okudum; bilgilerimin başvurumun değerlendirilmesi için işlenmesini kabul ediyorum.</span></label>
+            <span class="pt-alan-hata" id="h-b-kvkk" data-hata="kvkk"></span>
+          </div>
+          <p class="pt-form-hata" role="alert" data-form-hata></p>
+          <button type="submit" class="dug ana pt-tam" data-bekle="Gönderiliyor…">Başvuruyu gönder</button>
+          <p class="pt-gecis">Hesabınız var mı? <a href="#giris">Giriş yapın</a></p>
         </form>
       </div>
     </div>

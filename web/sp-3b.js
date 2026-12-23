@@ -53,15 +53,18 @@
     const oc = await occt();
     const r = oc.ReadStepFile(new Uint8Array(buf), { linearUnit: "millimeter", linearDeflectionType: "bounding_box_ratio", linearDeflection: 0.001, angularDeflection: 0.5 });
     if (!r?.success || !r.meshes?.length) throw new Error("STEP dosyası okunamadı.");
-    const parcalar = [];
+    const parcalar = [], yuzler = [];
+    let bas = 0;                                      // first triangle of this body
     for (const m of r.meshes) {
       const p = m.attributes.position.array, ix = m.index?.array;
       if (ix) { const o = new Float32Array(ix.length * 3); for (let i = 0; i < ix.length; i++) { o[i * 3] = p[ix[i] * 3]; o[i * 3 + 1] = p[ix[i] * 3 + 1]; o[i * 3 + 2] = p[ix[i] * 3 + 2]; } parcalar.push(o); }
       else parcalar.push(Float32Array.from(p));
+      for (const f of m.brep_faces || []) yuzler.push([bas + f.first, bas + f.last]);
+      bas += parcalar[parcalar.length - 1].length / 9;
     }
     const top = parcalar.reduce((a, b) => a + b.length, 0), out = new Float32Array(top);
     let k = 0; for (const p of parcalar) { out.set(p, k); k += p.length; }
-    return out;
+    return { ucgen: out, yuzler: yuzler.length ? yuzler : null };
   }
 
   // ---------- ölçüler (mm birimiyle) ----------
@@ -128,6 +131,7 @@
         <div class="sp-3b-sahne"><div class="sp-tahmin-bekle"><span class="sp-3b-donen" aria-hidden="true"></span>Model yükleniyor…</div></div>
         <div class="sp-3b-yan">
           <dl class="sp-3b-olcu"></dl>
+          <div class="sp-dfm" aria-live="polite"></div>
           <form class="sp-3b-form" novalidate>
             <div class="sp-3b-iki">
               <label>Malzeme<select name="malzeme">${MALZEME.map(([d, a]) => `<option value="${esc(d)}">${esc(a)}</option>`).join("")}</select></label>
@@ -170,7 +174,23 @@
         <div><dt>Yüzey alanı</dt><dd>${esc(sayi(alan, 1))} cm²</dd></div>
         <div><dt>Ağırlık</dt><dd>${kg ? `${esc(sayi(kg, 2))} kg` : "Malzeme seçin"}</dd></div>`;
     };
-    form.addEventListener("change", olcuYaz);
+    // Üretilebilirlik uyarıları: sorunlu yer modelde kırmızı görünür, sipariş durmaz.
+    const dfmEl = dlg.querySelector(".sp-dfm");
+    let uyarilar = [], secili = -1, boya = null;
+    const dfmCiz = () => {
+      dfmEl.innerHTML = !uyarilar.length ? '<p class="sp-dfm-iyi">Genel kontrolde sorun görünmedi. Son sözü OSTİM ustası söyler.</p>'
+        : `<h3>Üretilebilirlik uyarıları</h3><ul>${uyarilar.map((u, i) => `<li><button type="button" data-dfm="${i}" aria-pressed="${secili === i}"${u.ucgenler.length ? "" : " disabled"}><b>${esc(u.baslik)}</b><span>${esc(u.metin)}</span></button></li>`).join("")}</ul><p class="kucuk">Uyarılar siparişinizi durdurmaz. Değerler geneldir, son kararı OSTİM verir.</p>`;
+      boya?.(secili >= 0 ? uyarilar[secili].ucgenler : uyarilar.flatMap(u => u.ucgenler));
+    };
+    const dfmBak = () => {
+      if (!olcum || !window.SPDFM) return;
+      secili = -1;
+      try { uyarilar = window.SPDFM.incele({ ucgen: olcum.v, yuzler: olcum.yuzler, k: BIRIM[+form.birim.value][1], surec: form.surec.value, tolerans: form.tolerans.value, olcum }); }
+      catch (h) { console.error(h); dfmEl.innerHTML = ""; return; }
+      dfmCiz();
+    };
+    dfmEl.addEventListener("click", e => { const d = e.target.closest("[data-dfm]"); if (d) { secili = secili === +d.dataset.dfm ? -1 : +d.dataset.dfm; dfmCiz(); dfmEl.querySelector(`[data-dfm="${d.dataset.dfm}"]`)?.focus(); } });
+    form.addEventListener("change", e => { olcuYaz(); if (["birim", "surec", "tolerans"].includes(e.target.name)) dfmBak(); });
     form.addEventListener("submit", async e => {
       e.preventDefault();
       const d = form.querySelector("[type=submit]"); if (!d) return;
@@ -188,9 +208,9 @@
     try {
       const buf = file ? await file.arrayBuffer() : await fetch(url, { credentials: "same-origin" }).then(c => { if (!c.ok) throw new Error("Dosya indirilemedi."); return c.arrayBuffer(); });
       const step = /\.(step|stp)$/i.test(ad) || new TextDecoder().decode(buf.slice(0, 12)) === "ISO-10303-21";
-      const [ucgen, { T, OrbitControls }] = await Promise.all([step ? stepOku(buf) : Promise.resolve(stlOku(buf)), three()]);
+      const [{ ucgen, yuzler }, { T, OrbitControls }] = await Promise.all([step ? stepOku(buf) : Promise.resolve({ ucgen: stlOku(buf), yuzler: null }), three()]);
       if (kapali) return;
-      olcum = olc(ucgen); olcuYaz();
+      olcum = { ...olc(ucgen), v: ucgen.slice(), yuzler }; olcuYaz();     // the drawing below moves its own copy
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.BufferAttribute(ucgen, 3));
       g.translate(-olcum.merkez[0], -olcum.merkez[1], -olcum.merkez[2]);
@@ -201,6 +221,14 @@
       const kutu = g.boundingBox.getSize(new T.Vector3());
       const s = new T.Scene(); s.background = new T.Color(0xf4f5f7);
       s.add(new T.Mesh(g, new T.MeshStandardMaterial({ color: 0xc3c9d0, metalness: 0.3, roughness: 0.5, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+      const kirmizi = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: 0xe31d1a, side: T.DoubleSide })); kirmizi.visible = false; s.add(kirmizi);
+      boya = l => {
+        const p = new Float32Array(l.length * 9);
+        l.forEach((i, j) => p.set(ucgen.subarray(i * 9, i * 9 + 9), j * 9));
+        kirmizi.geometry.dispose(); kirmizi.geometry = new T.BufferGeometry();
+        kirmizi.geometry.setAttribute("position", new T.BufferAttribute(p, 3));
+        kirmizi.visible = l.length > 0;
+      };
       s.add(new T.LineSegments(new T.EdgesGeometry(g, 30), new T.LineBasicMaterial({ color: 0x3b4047 })));
       s.add(new T.HemisphereLight(0xffffff, 0x9aa0a8, 1.3));
       const isik = new T.DirectionalLight(0xffffff, 1.8); isik.position.set(1, 2, 1.3); s.add(isik);
@@ -220,6 +248,7 @@
       gozlem = new ResizeObserver(boyutla); gozlem.observe(sahne); boyutla();
       const dongu = () => { if (kapali) return; kon.update(); ren.render(s, kam); cerceve = requestAnimationFrame(dongu); };
       dongu();
+      setTimeout(() => { if (!kapali) dfmBak(); }, 60);
     } catch (h) {
       if (!kapali) sahne.innerHTML = `<p class="sp-tahmin-hata" role="alert">${esc(h?.message || "Model açılamadı.")}</p>`;
     }

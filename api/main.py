@@ -1578,7 +1578,7 @@ def _tablolar(c) -> set:
 _IDX = {"surum": None, "F": {}}
 _IDX_KILIT = threading.Lock()
 _SURUM_TABLO = ["kume_firma", "firma_alan", "rehber_firma", "rehber_sektor", "sektorler", "firma_detay", "web_profil", "ilanlar",
-                "firma_arama", "firma_secim"]
+                "firma_arama", "firma_secim", "basvuru_firma"]
 
 
 def _surum(c, var: set) -> tuple:
@@ -1586,7 +1586,7 @@ def _surum(c, var: set) -> tuple:
     for t in _SURUM_TABLO:
         if t in var:
             kol = ", max(alindi)" if t in ("rehber_firma", "sektorler", "firma_detay", "web_profil", "ilanlar", "firma_arama",
-                                           "firma_secim") else ""
+                                           "firma_secim", "basvuru_firma") else ""
             out.append(tuple(c.execute(f"select count(*), max(rowid){kol} from {t}").fetchone()))
     return tuple(out)
 
@@ -1666,6 +1666,12 @@ def _index() -> dict:
                     f["sertifikalar"].update(d.get("sertifikalar") or [])
                     if len(d.get("aciklama") or "") > len(f["aciklama"]):
                         f["aciklama"] = d["aciklama"]
+            if "basvuru_firma" in var:                       # başvurusu onaylanıp rehberde olmayan firmalar
+                for r in c.execute("select ad, telefon, eposta, web, adres, aciklama from basvuru_firma"):
+                    a, f = al(r["ad"])
+                    if f:
+                        for k in ("telefon", "eposta", "web", "adres", "aciklama"):
+                            f[k] = f[k] or (r[k] or "")
             # İnternet aramasının bulduğu resmi site: künyede site yoksa ya da künyedeki site kapalıysa o kullanılır
             ara_web = {}
             if "firma_arama" in var:

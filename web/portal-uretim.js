@@ -132,7 +132,7 @@
     const musteriSevk = (l, yazabilir) => sevkListe(l, {
       kim: "musteri",
       dugme: s => {
-        if (yazabilir && !(say(s.bekleyen) > 0) && say(s.bildirilebilir) > 0) return `<div class="sp-sv-dug">${svDug("sorun", s.id, "uyari", dijitalMi(s.tur) ? "Düzeltme istiyorum" : "Üründe sorun var")}</div>`;
+        if ((yazabilir || s.itiraz?.acik) && !(say(s.bekleyen) > 0) && say(s.bildirilebilir) > 0) return `<div class="sp-sv-dug">${svDug("sorun", s.id, "uyari", dijitalMi(s.tur) ? "Düzeltme istiyorum" : "Üründe sorun var")}</div>`;
         if (!yazabilir || !(say(s.bekleyen) > 0)) return "";
         const dij = dijitalMi(s.tur), kismi = say(s.bekleyen) < say(s.adet);
         return `<div class="sp-sv-dug">${svDug("teslim", s.id, "tik", `${dij ? "Kabul ediyorum" : "Teslim aldım"}${kismi ? ` (${esc(adetYaz(s.bekleyen, s.birim))})` : ""}`, true)}${svDug("sorun", s.id, "uyari", dij ? "Düzeltme istiyorum" : "Sorun var")}</div>`;

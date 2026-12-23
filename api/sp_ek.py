@@ -579,9 +579,9 @@ def portal_tekrar(pid: int, k: dict = Depends(Y.portal_tam)):
         pr = I.talep_al(c, pid, k)
         simdi = V.simdi()
         yeni = c.execute("insert into proje(sahip_tur, sahip_id, baslik, aciklama, butce, para_birimi, durum, olusturma, guncelleme, "
-                         "teslim_adres) values (?,?,?,?,?,?,'taslak',?,?,?)",
+                         "teslim_adres, kalite) values (?,?,?,?,?,?,'taslak',?,?,?,?)",
                          (pr["sahip_tur"], pr["sahip_id"], pr["baslik"][:160], pr["aciklama"], pr["butce"], pr["para_birimi"],
-                          simdi, simdi, pr["teslim_adres"])).lastrowid
+                          simdi, simdi, pr["teslim_adres"], pr.get("kalite") or "")).lastrowid
         V.kod_ver(c, yeni)
         c.execute("insert into kalem(proje_id, sira, ad, miktar, birim, malzeme, aciklama, tur) "
                   "select ?, sira, ad, miktar, birim, malzeme, aciklama, tur from kalem where proje_id=? order by sira", (yeni, pid))

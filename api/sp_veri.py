@@ -295,6 +295,31 @@ create table if not exists fiyat_tahmin(      -- anında fiyat tahminleri: ileri
   id integer primary key autoincrement, proje_id integer, kim_tur text not null, kim_id text not null,
   girdi text not null, cevap text not null, model text not null default '', olusturma real not null);
 create index if not exists fiyat_tahmin_k on fiyat_tahmin(kim_tur, kim_id, olusturma);
+create table if not exists firma_basvuru(     -- dışarıdan gelen firma başvuruları
+  id integer primary key autoincrement, unvan text not null, vergi_no text not null default '', ad text not null,
+  eposta text not null, telefon text not null, web text not null default '', adres text not null default '',
+  urunler text not null default '', makineler text not null default '', malzemeler text not null default '',
+  sertifikalar text not null default '', notu text not null default '', ostimde integer not null default 0,
+  durum text not null default 'bekliyor',     -- bekliyor | onay | ret
+  neden text not null default '', firma_anahtar text not null default '', karar_veren text not null default '', karar_z real,
+  kvkk_zaman real not null, kvkk_surum text not null default '', olusturma real not null);
+create index if not exists firma_basvuru_d on firma_basvuru(durum, olusturma);
+create table if not exists kalite_belge(      -- ölçüm raporu, ilk parça onayı, malzeme sertifikası
+  id integer primary key autoincrement, proje_id integer not null references proje(id) on delete cascade,
+  davet_id integer not null references davet(id) on delete cascade, kalem_id integer, tur text not null,
+  ad text not null, mime text not null, boyut integer not null default 0, yol text not null, notu text not null default '',
+  yukleyen_tur text not null, yukleyen text not null default '', durum text not null default 'bekliyor',
+  neden text not null default '', karar_veren text not null default '', karar_z real,
+  musteriye_acik integer not null default 0, olusturma real not null);
+create index if not exists kalite_belge_p on kalite_belge(proje_id, davet_id);
+create table if not exists davet_sira(        -- cevap vermeyen firmadan sıradakine geçiş
+  davet_id integer primary key references davet(id) on delete cascade,
+  durum text not null,                        -- oneri | gecildi | bekle | yok | gerekmez
+  yeni_anahtar text not null default '', yeni_ad text not null default '', karar_veren text not null default '', zaman real not null);
+create table if not exists dil_sozluk(        -- arayüz ve bildirim çevirileri; aynı metin bir kez çevrilir
+  dil text not null, kaynak text not null, ceviri text not null, elle integer not null default 0, zaman real not null,
+  primary key(dil, kaynak));
+create table if not exists alici_dil(alici text primary key, dil text not null, zaman real not null);
 """
 # var olan tablolara sonradan eklenen sütunlar
 _EK_SUTUN = (("kalem", "tur", "text not null default 'urun'"), ("proje", "kaynak_id", "integer"),
@@ -309,7 +334,12 @@ _EK_SUTUN = (("kalem", "tur", "text not null default 'urun'"), ("proje", "kaynak
              ("teslim_sorun", "yer", "text not null default 'musteri'"),
              ("proje", "teslim_adres", "text not null default ''"),        # boşsa müşterinin kayıt adresi
              ("musteri", "sifre_degismeli", "integer not null default 0"),
-             ("firma_profil", "cep", "text not null default ''"))          # WhatsApp için cep telefonu
+             ("firma_profil", "cep", "text not null default ''"),
+             ("proje", "kalite", "text not null default ''"),              # müşterinin istediği kalite belgeleri (JSON)
+             ("proje", "kalite_kapi", "integer"),                          # OSTİM onayı: null istenen belgeye göre, 0 kapalı, 1 açık
+             ("sevkiyat", "kalite_z", "real"), ("sevkiyat", "kalite_veren", "text not null default ''"),
+             ("sevkiyat", "kalite_not", "text not null default ''"),
+             ("davet", "davet_z", "real"))          # WhatsApp için cep telefonu
 
 
 def _yukselt(c) -> None:
@@ -501,6 +531,10 @@ AYAR_VARSAYILAN = {
     "iban": "",
     "hesap_ad": "",
     "pesinat": 0,              # başta istenen yüzde (0: istenmez); üretimi durdurmaz, yalnız müşteriye gösterilir
+    "itiraz_gun": 10,          # teslimden sonra kaç iş günü sorun bildirilebilir (0: süre yok)
+    "ek_tatil": [],            # listede olmayan tatiller (YYYY-AA-GG)
+    "sira_saat": 4,            # cevap gelmezse kaç mesai saati sonra sıradaki firma (0: kapalı)
+    "sira_oto": False,         # sıradaki firmaya sormadan geçilsin mi
 }
 
 

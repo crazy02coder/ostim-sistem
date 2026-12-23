@@ -345,17 +345,17 @@
   function hedefRota() {
     const aday = BEKLEYEN || hamHash();
     BEKLEYEN = "";
-    return aday && !/^(giris|kayit)(\?|$)/.test(aday) && rotaBul(aday) ? aday : varsayilanRota();
+    return aday && !/^(giris|kayit|basvuru)(\?|$)/.test(aday) && rotaBul(aday) ? aday : varsayilanRota();
   }
   function yonlendir() {
     const { yol, sorgu } = hashOku();
     if (!BEN) {
-      if (yol === "kayit") girisGoster("kayit");
+      if (yol === "kayit" || yol === "basvuru") girisGoster(yol);
       else { if (yol && yol !== "giris") BEKLEYEN = hamHash(); girisGoster("giris"); }
       return;
     }
     if (BEN.sifre_degismeli) { sifreEkrani(); return; }
-    if (!yol || yol === "giris" || yol === "kayit") { hashYaz(varsayilanRota(), true); return; }
+    if (!yol || yol === "giris" || yol === "kayit" || yol === "basvuru") { hashYaz(varsayilanRota(), true); return; }
     kabukKur();
     const r = ROTALAR.find(x => x.re.test(yol));
     if (!r || (r.rol && r.rol !== BEN.tur)) { ekranAc("", bulunamadi); return; }
@@ -425,11 +425,13 @@
   }
   function girisGoster(mod = "giris", not = "") {
     gorunum("giris");
-    const kayit = mod === "kayit", fk = $("#f-kayit"), degisti = fk.hidden === kayit;
-    document.title = `${kayit ? "Hesap açın" : "Giriş"} · ${UYGULAMA}`;
-    rolSec(kayit ? "musteri" : /^(davet|projelerim)/.test(BEKLEYEN) ? "firma" : yerel.al(TUR_K) === "firma" ? "firma" : "musteri");
+    const kayit = mod === "kayit", basvuru = mod === "basvuru", fk = $("#f-kayit"), fb = $("#f-basvuru"), degisti = fk.hidden === kayit || fb.hidden === basvuru;
+    document.title = `${kayit ? "Hesap açın" : basvuru ? "Firma başvurusu" : "Giriş"} · ${UYGULAMA}`;
+    rolSec(basvuru ? "firma" : kayit ? "musteri" : /^(davet|projelerim)/.test(BEKLEYEN) ? "firma" : yerel.al(TUR_K) === "firma" ? "firma" : "musteri");
     $("#f-giris").hidden = kayit;
     fk.hidden = !kayit;
+    $("#f-firma").hidden = basvuru;
+    fb.hidden = !basvuru;
     const n = $("#giris-not");
     n.hidden = !not;
     $("span", n).textContent = not;
@@ -496,6 +498,30 @@
       ilkHata(f);
     });
   }
+  async function basvuruGonder(ev) {
+    ev.preventDefault();
+    const f = ev.currentTarget, el = f.elements, v = {};
+    hatalariTemizle(f);
+    for (const g of el) if (g.name && g.type !== "checkbox") v[g.name] = g.value.trim();
+    v.eposta = v.eposta.toLowerCase();
+    v.vergi_no = v.vergi_no.replace(/\s/g, "");
+    if (v.unvan.length < 3) alanHata(f, "unvan", "Şirket unvanını yazın.");
+    if (!/^\d{10,11}$/.test(v.vergi_no)) alanHata(f, "vergi_no", "Vergi numarası 10 ya da 11 rakam olmalı.");
+    if (v.ad.length < 2) alanHata(f, "ad", "Yetkilinin adını soyadını yazın.");
+    if (!EPOSTA_RE.test(v.eposta)) alanHata(f, "eposta", v.eposta ? "Geçerli bir e-posta adresi yazın." : "E-posta adresinizi yazın.");
+    if (v.telefon.replace(/\D/g, "").length < 10) alanHata(f, "telefon", "Telefon numaranızı yazın.");
+    if (v.adres.length < 5) alanHata(f, "adres", "Adresinizi yazın.");
+    if (v.urunler.length < 3) alanHata(f, "urunler", "Ne ürettiğinizi kısaca yazın.");
+    if (!el.kvkk.checked) alanHata(f, "kvkk", "Devam etmek için aydınlatma metnini onaylayın.");
+    if (ilkHata(f)) return;
+    await formIsle(f, async () => {
+      await api("/api/portal/firma-basvuru", { veri: { ...v, kvkk: 1, ostimde: el.ostimde.checked ? 1 : 0 }, form: true });
+      f.reset();
+      hashYaz("giris", true);
+      girisGoster("giris", "Başvurunuz OSTİM'e ulaştı. İnceleme bitince size haber vereceğiz.");
+      rolSec("firma");
+    }, h => formHata(f, h.message));
+  }
   function girisTamam(ben, yeniHesap = false) {
     if (!ben || !ben.tur) return;
     BEN = ben;
@@ -508,7 +534,7 @@
     gorunum("sifre");
     document.title = `Şifrenizi belirleyin · ${UYGULAMA}`;
     const h = hamHash();
-    if (!BEKLEYEN && h && !/^(giris|kayit)(\?|$)/.test(h)) BEKLEYEN = h;
+    if (!BEKLEYEN && h && !/^(giris|kayit|basvuru)(\?|$)/.test(h)) BEKLEYEN = h;
     $("#f-sifre").elements.kullanici.value = BEN?.kullanici_adi || BEN?.eposta || "";
     $("#sifre-baslik").focus({ preventScroll: true });
   }
@@ -550,7 +576,7 @@
     if (!BEN) return;
     const h = hamHash();
     oturumTemizle();
-    if (h && !/^(giris|kayit)(\?|$)/.test(h)) BEKLEYEN = h;
+    if (h && !/^(giris|kayit|basvuru)(\?|$)/.test(h)) BEKLEYEN = h;
     history.replaceState(null, "", "#giris");
     girisGoster("giris", "Oturumunuz kapandı. Kaldığınız yerden devam etmek için yeniden giriş yapın.");
   }
@@ -880,7 +906,7 @@
   const kalemDolu = k => [k.ad, k.miktar, k.malzeme, k.aciklama].some(x => String(x ?? "").trim());
 
   function sihirbazEkrani(e, id) {
-    const T = { id: id || 0, kod: "", is_turu: "urun", baslik: "", aciklama: "", kalemler: [bosKalem()], bilmiyorum: false, butce: "", para_birimi: "TRY", baslangic: "", bitis: "", teslim_adres: "", dosyalar: [] };
+    const T = { id: id || 0, kod: "", is_turu: "urun", baslik: "", aciklama: "", kalemler: [bosKalem()], bilmiyorum: false, butce: "", para_birimi: "TRY", baslangic: "", bitis: "", teslim_adres: "", kalite: {}, dosyalar: [] };
     let adim = 1, yuk = null, form = null, kayitZam = null, birak = false;
 
     const adim1 = () => `${turSecHtml(T.is_turu)}
@@ -927,7 +953,8 @@
       <fieldset class="pt-grup">
         <legend>Teslimat adresi <small class="pt-istege">(isteğe bağlı)</small></legend>
         ${alan({ ad: "teslim_adres", etiket: "Ürünler nereye gelsin?", deger: T.teslim_adres, satir: 2, ipucu: "Boş bırakırsanız kayıtlı adresiniz kullanılır.", oz: 'maxlength="300"' })}
-      </fieldset>`;
+      </fieldset>
+      ${window.SPKAL ? SPKAL.formHtml(T.kalite) : ""}`;
 
     const adim3 = () => {
       const kl = T.bilmiyorum ? [] : T.kalemler.filter(kalemDolu), b = sayiOku(T.butce);
@@ -945,6 +972,7 @@
             <div><dt>Tarih</dt><dd>${esc(aralik(T.baslangic, T.bitis))}</dd></div>
             <div><dt>Bütçe</dt><dd>${T.butce !== "" && b >= 0 ? esc(S.para(b, T.para_birimi)) : "Belirtilmedi"}</dd></div>
             <div><dt>Teslimat adresi</dt><dd>${T.teslim_adres ? esc(T.teslim_adres) : "Kayıtlı adresiniz"}</dd></div>
+            <div><dt>Kalite istekleri</dt><dd>${esc(window.SPKAL?.ozet(T.kalite) || "Yok")}</dd></div>
           </dl>
           <div class="pt-ozet-dug"><button type="button" class="dug kucuk" data-adim="1">${ik("duzenle")}İhtiyacı düzenle</button><button type="button" class="dug kucuk" data-adim="2">${ik("duzenle")}Kalemleri ve tarihleri düzenle</button></div>
         </section>
@@ -991,8 +1019,9 @@
         T.butce = d("butce").trim();
         T.para_birimi = d("para_birimi") || "TRY";
         T.teslim_adres = d("teslim_adres", T.teslim_adres).trim();
+        T.kalite = window.SPKAL?.formOku(form) || T.kalite;
       }
-      if (!T.id) sekmeDepo.yaz(YENI_TALEP_K, { is_turu: T.is_turu, baslik: T.baslik, aciklama: T.aciklama, kalemler: T.kalemler, bilmiyorum: T.bilmiyorum, butce: T.butce, para_birimi: T.para_birimi, baslangic: T.baslangic, bitis: T.bitis });
+      if (!T.id) sekmeDepo.yaz(YENI_TALEP_K, { is_turu: T.is_turu, baslik: T.baslik, aciklama: T.aciklama, kalemler: T.kalemler, bilmiyorum: T.bilmiyorum, butce: T.butce, para_birimi: T.para_birimi, baslangic: T.baslangic, bitis: T.bitis, kalite: T.kalite });
     }
     function kalemleriCiz() { $(".pt-kalem-liste", form).innerHTML = kalemlerHtml(); }
     function adimaGit(n) {
@@ -1103,6 +1132,7 @@
         baslangic: T.baslangic || "",
         bitis: T.bitis,
         teslim_adres: T.teslim_adres || "",
+        kalite: T.kalite || {},
       };
       const r = await api(T.id ? `/api/portal/talep/${T.id}/guncelle` : "/api/portal/talep", { veri });
       const t = r.talep || r, yeni = !T.id;
@@ -1136,7 +1166,7 @@
       api(`/api/portal/talep/${id}`).then(t => {
         if (!e.canli()) return;
         if (t.durum !== "taslak") { hashYaz(`talep/${id}`, true); return; }
-        Object.assign(T, { kod: t.kod || "", baslik: t.baslik || "", aciklama: t.aciklama || "", para_birimi: t.para_birimi || "TRY", baslangic: t.baslangic || "", bitis: t.bitis || "", teslim_adres: t.teslim_adres || "", dosyalar: t.dosyalar || [] });
+        Object.assign(T, { kod: t.kod || "", baslik: t.baslik || "", aciklama: t.aciklama || "", para_birimi: t.para_birimi || "TRY", baslangic: t.baslangic || "", bitis: t.bitis || "", teslim_adres: t.teslim_adres || "", kalite: t.kalite || {}, dosyalar: t.dosyalar || [] });
         T.butce = t.butce === null || t.butce === undefined || t.butce === "" ? "" : sayiYaz(t.butce);
         T.kalemler = (t.kalemler || []).map(k => ({ ad: k.ad || "", miktar: sayiYaz(k.miktar), birim: k.birim || "adet", tur: S.TUR[k.tur] ? k.tur : "urun", malzeme: k.malzeme || "", aciklama: k.aciklama || "" }));
         T.is_turu = T.kalemler[0]?.tur || "urun";
@@ -1288,6 +1318,7 @@
           </dl></section>
         <section class="kart" aria-labelledby="t-butce-b"><h2 id="t-butce-b">Bütçe</h2><p class="pt-butce-deger">${butce ? esc(S.para(t.butce, t.para_birimi)) : "Belirtilmedi"}</p><p class="pt-not kucuk">${ik("kilit")}<span>Bütçeniz firmalarla paylaşılmaz.</span></p></section>
         <section class="kart" aria-labelledby="t-adres-b"><div class="kart-bas"><h2 id="t-adres-b">Teslimat adresi</h2>${aktif || t.durum === "taslak" ? '<button type="button" class="dug kucuk hayalet" data-eylem="adres">Değiştir</button>' : ""}</div><p class="pt-metin">${t.teslim_adres ? esc(t.teslim_adres) : "Kayıtlı adresiniz"}</p></section>
+        ${t.durum !== "taslak" && window.SPKAL ? '<section class="kart" data-b="kalite" aria-label="Kalite" hidden></section>' : ""}
         ${t.durum === "tamamlandi" ? '<section class="kart" data-b="puan" aria-label="İşi puanlayın"></section>' : ""}
         ${!t.teklif && !KAPALI.includes(t.durum) && window.SP3B ? '<section class="kart sp-tahmin-kart" data-b="tahmin" aria-label="Tahmini fiyat"></section>' : ""}`;
     }
@@ -1308,6 +1339,7 @@
       puanCiz();
       odemeCiz();
       window.SP3B?.tahminKart(b("tahmin"), T.id);
+      window.SPKAL?.musteri(b("kalite"), T.id);
       ["ust", "teklif", "govde", "dosya", "yan"].forEach(n => S.canlandir(b(n)));
       $("#t-uretim", e.kap).hidden = !takip;
       $('[data-hedef="t-uretim"]',e.kap).hidden=!takip;
@@ -1639,6 +1671,7 @@
           <div class="pt-detay-sol pt-yigin">
             <section class="kart" aria-labelledby="d-proje-b"><h2 id="d-proje-b">Proje</h2><div data-b="proje"></div></section>
             <section class="kart pt-cevap-kart" id="d-cevap" aria-labelledby="d-cevap-b"><h2 id="d-cevap-b">Cevabınız</h2><div data-b="cevap"></div></section>
+            <section class="kart" data-b="kalite" aria-label="Kalite belgeleri" hidden></section>
           </div>
           <aside class="pt-detay-sag pt-yigin" aria-label="Proje bilgileri">
             <div data-b="yan" class="pt-yigin"></div>
@@ -1818,6 +1851,7 @@
       b("yan").innerHTML = yanHtml();
       cevapCiz();
       dosyaCiz();
+      window.SPKAL?.firma(b("kalite"), id);
       S.canlandir(e.kap);
       if (!ilk) return;
       sayfaHazir(e, D.proje?.baslik || "Proje");
@@ -2238,6 +2272,7 @@
     $("#f-giris").addEventListener("submit", ev => girisGonder(ev, "musteri"));
     $("#f-firma").addEventListener("submit", ev => girisGonder(ev, "firma"));
     $("#f-kayit").addEventListener("submit", kayitGonder);
+    $("#f-basvuru").addEventListener("submit", basvuruGonder);
     $("#f-sifre").addEventListener("submit", sifreZorunluGonder);
     $("#tema-dug").addEventListener("click", () => temaAyarla(temaCoz(temaTercih()) === "koyu" ? "acik" : "koyu"));
     const vergi = $("#k-vergi");

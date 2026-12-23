@@ -14,6 +14,7 @@ Müşteri firma adını, firma da müşterinin kim olduğunu ve yazdığı metni
 from fastapi import HTTPException
 
 import sp_is as I
+import sp_takvim as T
 import sp_veri as V
 
 EPS = 1e-9
@@ -91,6 +92,9 @@ def liste(c, pid, kim: str, did=None) -> list[dict]:
              "yer": s["yer"], "ostim_z": s["ostim_z"], "musteri_z": s["musteri_z"],
              "aktarma": s["yer"] != "musteri" or bool(s["musteri_z"]), "sorunlar": l}
         x["bildirilebilir"] = x["bekleyen"] or s["alinan"]
+        x["itiraz"] = T.itiraz(s) if kim != "firma" else None
+        if kim == "musteri" and not x["bekleyen"] and x["itiraz"] and not x["itiraz"]["acik"]:
+            x["bildirilebilir"] = 0                      # itiraz süresi doldu
         if kim == "panel":
             x["musteri_takip"] = s["musteri_takip"]
         elif kim == "musteri" and x["aktarma"]:          # firmanın kargosu müşteriyi ilgilendirmez
@@ -155,6 +159,16 @@ def _yazilabilir(c, s: dict) -> None:
         raise HTTPException(409, "Bu sipariş tamamlandı; teslimat artık değiştirilemez. OSTİM'e yazın.")
 
 
+def _itiraz(c, s: dict, yazan_tur: str) -> None:
+    if yazan_tur != "musteri" or bekleyen(s) or s["alinan"] <= EPS:
+        return
+    it = T.itiraz(s)
+    if it and not it["acik"]:
+        raise HTTPException(409, f"İtiraz süresi {V.tarih_tr(it['son'])} günü doldu (teslimden sonra {it['gun']} iş günü). OSTİM'e mesaj yazabilirsiniz.")
+    if it:
+        c.execute("update proje set durum='uretimde', guncelleme=? where id=? and durum='tamamlandi'", (V.simdi(), s["proje_id"]))
+
+
 def ostim_al(c, s: dict, yazan: str) -> float:
     """Firmanın gönderdiği mal OSTİM'e ulaştı."""
     _yazilabilir(c, s)
@@ -164,6 +178,11 @@ def ostim_al(c, s: dict, yazan: str) -> float:
     x = bekleyen(s)
     _kayit(c, s, "ostimde", f"{V.sayi_tr(x)} {s['birim']} OSTİM'e ulaştı.", "ostim", yazan, x)
     return x
+
+
+def _kapi(c, s: dict) -> None:
+    import sp_kalite                                     # sp_kalite de bu modülü kullanıyor
+    sp_kalite.kapi_denetle(c, s)
 
 
 def musteriye_gonder(c, s: dict, takip, yazan: str) -> float:
@@ -177,6 +196,7 @@ def musteriye_gonder(c, s: dict, takip, yazan: str) -> float:
     x = bekleyen(s)
     if not x:
         raise HTTPException(409, "Müşteriye gönderilecek ürün yok.")
+    _kapi(c, s)
     no = takip_oku(takip, s["kalem_tur"])
     c.execute("update sevkiyat set yer='musteri', musteri_z=?, musteri_takip=? where id=?", (V.simdi(), no, s["id"]))
     metin = f"{V.sayi_tr(x)} {s['birim']} OSTİM'den müşteriye gönderildi."
@@ -194,6 +214,7 @@ def teslim_al(c, s: dict, yazan_tur: str, yazan: str, adet: float | None = None,
     if s["yer"] != "musteri":
         if yazan_tur == "musteri":
             raise HTTPException(409, "Bu gönderim henüz OSTİM'den size yollanmadı.")
+        _kapi(c, s)
         c.execute("update sevkiyat set yer='musteri', ostim_z=coalesce(ostim_z,?), musteri_z=? where id=?",
                   (V.simdi(), V.simdi(), s["id"]))        # OSTİM "müşteri aldı" diyorsa ara adımlar geçilmiştir
     x = b if adet is None else min(adet, b)
@@ -206,7 +227,9 @@ def teslim_al(c, s: dict, yazan_tur: str, yazan: str, adet: float | None = None,
 
 def sorun_bildir(c, s: dict, tur, adet, metin, yazan_tur: str, yazan: str) -> dict:
     """Bekleyen miktarın `adet` kadarı sorunlu, kalanı teslim alınmış olur. Teslim aldıktan sonra fark edilen sorun
-    alınan miktardan düşer. Mal daha OSTİM'deyken yalnız OSTİM bildirir; kalanı OSTİM'de bekler."""
+    alınan miktardan düşer. Mal daha OSTİM'deyken yalnız OSTİM bildirir; kalanı OSTİM'de bekler.
+    Müşteri teslimden sonra yalnız itiraz süresi içinde bildirebilir; tamamlanmış sipariş bunun için yeniden açılır."""
+    _itiraz(c, s, yazan_tur)
     _yazilabilir(c, s)
     ostimde = s["yer"] != "musteri"
     if ostimde and yazan_tur == "musteri":
@@ -353,7 +376,7 @@ def geri_al(c, s: dict, yazan: str) -> str:
     if tur == "musteriye":
         c.execute("update sevkiyat set yer='ostimde', musteri_z=null, musteri_takip='' where id=?", (s["id"],))
     elif tur == "ostimde":
-        c.execute("update sevkiyat set yer='ostime', ostim_z=null where id=?", (s["id"],))
+        c.execute("update sevkiyat set yer='ostime', ostim_z=null, kalite_z=null, kalite_veren='', kalite_not='' where id=?", (s["id"],))
     elif tur == "teslim":
         x = s["alinan"]
         c.execute("update sevkiyat set alinan=0, teslim_z=null where id=?", (s["id"],))

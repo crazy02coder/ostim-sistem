@@ -172,6 +172,7 @@ const MENU = [
   { v: "karne", ad: "Firma karnesi", i: "kalkan", acik: "Geciken, sorunlu ürün çıkaran ve puanı düşük firmalar" },
   { v: "rapor", ad: "Aylık rapor", i: "grafik", acik: "Ayın işleri, parası, gecikmeleri; Excel ve PDF" },
   { g: "Firmalar" },
+  { v: "basvurular", ad: "Firma başvuruları", i: "belge", acik: "Portaldan başvuran firmalar; onaylayınca hesap açılır" },
   { v: "firmalar", ad: "Firma rehberi", i: "firma", acik: "Küme üyeleri ve OSTİM rehberi bir arada" },
   { v: "kumeler", ad: "Kümeler", i: "kume", acik: "Kümeler, faaliyet alanları, üyeler" },
   { v: "kume-aday", ad: "Küme adayları", i: "kopru", acik: "Kümeye benzeyen ama üye olmayan firmalar, internettekiler dahil" },
@@ -2301,6 +2302,7 @@ if (window.VKF) { GORUNUM["vakif-marka"] = (sec, p) => VKF.marka(sec, p); GORUNU
 if (window.SPU) GORUNUM.uretim = (sec, p) => SPU.uretim(sec, p);
 if (window.SPK) GORUNUM.kapasite = (sec, p) => SPK.kapasite(sec, p);
 if (window.CVH) { GORUNUM.cv = sec => CVH.havuz(sec); GORUNUM["kume-aday"] = (sec, p) => KAD.adaylar(sec, p); }
+if (window.SPBAS) GORUNUM.basvurular = sec => SPBAS.sayfa(sec);
 if (window.SPEK) { GORUNUM.odemeler = sec => SPEK.odemeler(sec); GORUNUM.karne = sec => SPEK.karne(sec); GORUNUM.rapor = (sec, p) => SPEK.rapor(sec, p); }
 if (window.SP) { GORUNUM.projeler = (sec, p) => SP.projeler(sec, p); const eskiZilYukle = zilYukle, eskiZilCiz = zilCiz; zilYukle = async () => { await eskiZilYukle(); SP.zilSayiYaz(); }; zilCiz = () => { eskiZilCiz(); SP.zilBolumEkle($("#zil-menu")); }; }
 // ---------------- açılış ----------------

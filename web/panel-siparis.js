@@ -771,6 +771,7 @@
             <dt>Bitiş</dt><dd>${P.bitis ? `${esc(S.tarih(P.bitis))} ${AKTIF.includes(P.durum) ? S.tarihCip(P.bitis) : ""}` : "–"}</dd>
             <dt>Talep</dt><dd>${esc(S.tarihSaat(P.gonderim || P.olusturma))}</dd>
             <dt>Son değişiklik</dt><dd>${esc(S.zaman(P.guncelleme))}</dd>
+            ${window.SPKAL?.ozet(P.kalite) ? `<dt>Kalite istekleri</dt><dd>${esc(SPKAL.ozet(P.kalite))}${P.kalite.notu ? `<small>${esc(P.kalite.notu)}</small>` : ""}</dd>` : ""}
           </dl></div>
         ${gecmisKart(P)}
         ${URETIMLI.includes(P.durum) && window.SPEK ? `<button class="dug" data-sp-sekme-ac="odeme">${ik("para")} Ödemeleri yönet</button>` : ""}
@@ -1046,7 +1047,17 @@
       return;
     }
     const m = atamaHarita(g), h = payHesap(g, m);
-    pan.innerHTML = `<div class="sp-p-kons">
+    const sira = (P.sira || []).map(x => `<div class="uyari amber" data-sp-sira="${x.davet_id}">${ik("saat")}<div><b>${esc(x.firma_ad)} süresinde cevap vermedi</b><br>${x.yeni ? `Sırada <b>${esc(x.yeni.ad)}</b> var. İlk firmanın daveti açık kalır.` : "Sırada uygun firma kalmadı. Listeden elle ekle."}<div class="sp-p-dugler">${x.yeni ? `<button class="dug ana kucuk" type="button" data-sp-siradaki="davet">Sıradaki firmayı davet et</button>` : ""}<button class="dug kucuk" type="button" data-sp-siradaki="bekle">Beklemeye devam et</button></div></div></div>`).join("");
+    pan.onclick = async ev => {
+      const b = ev.target.closest("[data-sp-siradaki]");
+      if (!b) return;
+      await islem(b, async () => {
+        const r = await post(`/api/panel/davet/${b.closest("[data-sp-sira]").dataset.spSira}/siradaki`, { islem: b.dataset.spSiradaki });
+        tost(r.firma_ad ? `${r.firma_ad} davet edildi.` : "Firma beklenecek.");
+        await yenile(g);
+      });
+    };
+    pan.innerHTML = `<div class="sp-p-kons">${sira}
       <div class="ortaklik"><strong>${ik("anlasma")} Konsorsiyum</strong>
         <div>${l.filter(d => d.durum !== "geri_alindi").map((d,i) => `<button type="button" data-firma="${esc(d.firma_anahtar)}" style="--s:${Math.min(i,8)}">${logoK({ad:d.firma_ad,logo:d.logo})}<span>${esc(d.firma_ad)}</span>${d.durum === "kabul" ? ik("tik") : ""}</button>`).join("")}</div>
       </div>
@@ -1588,7 +1599,7 @@
     const k = kap();
     if (!k) return;
     D.portalUrl = a.portal_url || "";
-    const e = a.eposta || {}, w = a.whatsapp || {}, h = a.havale || {};
+    const e = a.eposta || {}, w = a.whatsapp || {}, h = a.havale || {}, r = a.kurallar || {};
     k.innerHTML = `<form class="form-iz sp-p-ayar" novalidate>
       <fieldset class="kutu-f"><legend>E-posta</legend>
         <label class="anahtar"><input type="checkbox" name="eposta_acik"${e.acik ? " checked" : ""}> E-posta bildirimleri açık</label>
@@ -1610,6 +1621,12 @@
       </fieldset>
       <fieldset class="kutu-f"><legend>Portal</legend>
         <label class="alan-g">Portal adresi<input class="g" name="portal_url" type="url" inputmode="url" spellcheck="false" value="${esc(a.portal_url || "")}" placeholder="${esc(location.origin)}"><small class="kucuk">Müşteri ve firmalara giden bağlantılar bu adresle kurulur: ${esc(portalAdres(a.portal_url))}</small></label>
+      </fieldset>
+      <fieldset class="kutu-f"><legend>Süreler</legend>
+        <label class="alan-g">İtiraz süresi (iş günü)<input class="g" name="itiraz_gun" type="number" min="0" max="60" step="1" value="${Number(r.itiraz_gun) || 0}"><small class="kucuk">Müşteri teslimden sonra bu kadar iş günü içinde sorun bildirebilir. Hafta sonu ve resmî tatil sayılmaz. 0 ise süre yoktur. Satış şartına yazmadan önce avukata göster.</small></label>
+        <label class="alan-g">Ek tatil günleri<input class="g" name="ek_tatil" autocomplete="off" value="${esc((r.ek_tatil || []).join(", "))}" placeholder="2027-01-04, 2029-02-14"><small class="kucuk">Resmî tatiller ve 2028 sonuna kadar bayramlar hazır. İdari izinleri buraya yaz.</small></label>
+        <label class="alan-g">Sıradaki firma için bekleme (mesai saati)<input class="g" name="sira_saat" type="number" min="0" max="100" step="0.5" value="${Number(r.sira_saat) || 0}"><small class="kucuk">Firma bu sürede cevap vermezse listedeki sıradaki firma önerilir. Mesai 08:00–18:00. 0 ise kapalı.</small></label>
+        <label class="anahtar"><input type="checkbox" name="sira_oto"${r.sira_oto ? " checked" : ""}> Bana sormadan sıradaki firmayı davet et</label>
       </fieldset>
       <fieldset class="kutu-f"><legend>Havale hesabı</legend>
         <p class="kucuk">Müşteri teklifi onaylayınca bu hesabı görür. IBAN boşsa ödeme bilgisi gösterilmez.</p>
@@ -1651,6 +1668,7 @@
           eposta_acik: el.eposta_acik.checked ? 1 : 0, adres, ad: el.ad.value.trim(), sifre, sifre_sil: sil ? 1 : 0,
           ostim_eposta: ostim, wa_acik: el.wa_acik.checked ? 1 : 0, portal_url: url,
           iban: el.iban.value.trim(), hesap_ad: el.hesap_ad.value.trim(), banka: el.banka.value.trim(), pesinat: el.pesinat.value || 0,
+          itiraz_gun: el.itiraz_gun.value || 0, ek_tatil: el.ek_tatil.value.trim(), sira_saat: el.sira_saat.value || 0, sira_oto: el.sira_oto.checked ? 1 : 0,
         });
         D.portalUrl = y?.portal_url || "";
         if (kap()) modal.close();
