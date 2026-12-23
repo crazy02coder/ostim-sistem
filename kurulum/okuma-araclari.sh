@@ -42,3 +42,11 @@ pdftoppm -v 2>&1 | head -1
 node_modules/.bin/rea --version || true
 ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null || true
 echo "bitti"
+
+# Site repair agent (api/site_ajan.py): separate user without a login, OpenCode and a small Python environment
+id ostim-ajan >/dev/null 2>&1 || sudo useradd --system --home-dir /srv/ostim-ajan --create-home --shell /usr/sbin/nologin ostim-ajan
+sudo chmod 755 /srv/ostim-ajan
+sudo mkdir -p /opt/ostim-ajan
+[ -x /opt/ostim-ajan/node_modules/.bin/opencode ] || sudo npm install --prefix /opt/ostim-ajan --no-fund --no-audit opencode-ai@1.19.6
+[ -x /opt/ostim-ajan/venv/bin/python ] || { sudo python3 -m venv /opt/ostim-ajan/venv; sudo /opt/ostim-ajan/venv/bin/pip install -q \
+  scrapling==0.5.3 lxml==6.2.1 cssselect==1.6.0 w3lib==2.6.0 orjson==3.13.0 tld==0.13.2 certifi; }

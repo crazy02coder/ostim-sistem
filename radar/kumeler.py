@@ -58,18 +58,28 @@ def getir(url: str) -> str:
         return r.read().decode("utf-8", "replace")
 
 
+def kartlar(h: str, site: str) -> dict:
+    """{url: name} from a member list page; falls back to the learned rule when the layout has changed."""
+    out = {site + yol: temiz(ad) for yol, ad in KART.findall(h)}
+    if out:
+        return out
+    import kural
+    return {k["url"]: k["ad"] for k in kural.kartlar(h, site, "uye")}
+
+
 def liste(site: str, **params) -> tuple[dict, str]:
     """Tüm sayfaları gezer; {url: ad} ve ilk sayfanın HTML'i döner."""
+    import kural
+    yol, sp = kural.yol(site, "uye", "/firmalar"), kural.sayfa_adi(site, "uye")
     firmalar, ilk, sayfa = {}, "", 1
     while sayfa <= 20:
-        q = urllib.parse.urlencode({**params, "page": sayfa})
-        h = getir(f"{site}/firmalar?{q}")
+        q = urllib.parse.urlencode({**params, sp: sayfa})
+        h = getir(f"{site}{yol}{'&' if '?' in yol else '?'}{q}")
         ilk = ilk or h
         once = len(firmalar)
-        for yol, ad in KART.findall(h):
-            firmalar[site + yol] = temiz(ad)
+        firmalar.update(kartlar(h, site))
         time.sleep(BEKLE)
-        if len(firmalar) == once or f"page={sayfa + 1}" not in h:
+        if len(firmalar) == once or f"{sp}={sayfa + 1}" not in h:
             break
         sayfa += 1
     return firmalar, ilk
@@ -102,9 +112,18 @@ def kume_cek(c, kod: str, ad: str, site: str, log=print, dur=None):
         eslesme += [(kod, u, alan_ad) for u in uyeler]
         for u, a in uyeler.items():
             firmalar.setdefault(u, a)
+    # A sudden drop means the page changed, not that members left: keep the old records and let the recipe check handle it
+    eski = c.execute("select count(*) from kume_firma where kume=?", (kod,)).fetchone()[0]
+    if eski >= 4 and len(firmalar) < eski * 0.5:
+        raise RuntimeError(f"{len(firmalar)} firma geldi, kayıtlı {eski}; sayfa değişmiş olabilir, eski veri korunuyor")
+    eski_alan = c.execute("select count(*) from firma_alan where kume=?", (kod,)).fetchone()[0]
+    alan_koru = eski_alan >= 4 and len(eslesme) < eski_alan * 0.5
     # Başarılı çekişten sonra eskisini değiştir (yarım kalırsa eski veri durur)
     c.execute("delete from kume_firma where kume=?", (kod,))
-    c.execute("delete from firma_alan where kume=?", (kod,))
+    if alan_koru:
+        log(f"  {kod}: alan eşleşmesi {eski_alan} yerine {len(eslesme)}; eski eşleşmeler korunuyor")
+    else:
+        c.execute("delete from firma_alan where kume=?", (kod,))
     c.executemany("insert or ignore into kume_firma values (?,?,?)", [(kod, u, a) for u, a in firmalar.items()])
     c.executemany("insert or ignore into firma_alan values (?,?,?)", eslesme)
     c.execute("insert or replace into kumeler values (?,?,?,?,?)", (kod, ad, site, len(firmalar), time.time()))

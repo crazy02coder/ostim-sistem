@@ -14,16 +14,20 @@ import json
 import re
 import threading
 import time
+import urllib.parse
 from collections import Counter
 
 import ag
 import kumeler as K
+import kural
 import ostim_cms as cms
 import tarayici
 
 SITE = "https://www.ostim.org.tr"
 ESIK_BENZER = 0.75
 _kilit = threading.Lock()
+# Set by the API process: notice(text), one model question(messages, schema), agent job(kod, ad, sayfalar)
+BILDIR = MODEL_SOR = AJAN = None
 
 
 def _kunye_alan(h: str, url: str) -> int:
@@ -51,7 +55,7 @@ def kaynaklar(c=None) -> list[dict]:
             {"kod": "ostim-sektor", "ad": "OSTİM rehberi: sektör listesi", "site": "ostim", "tur": "liste",
              "url": SITE + "/firma-urunler", "say": lambda h, u: len(cms.sektorler(h, SITE)), "birim": "sektör"},
             {"kod": "ostim-haber", "ad": "OSTİM haberleri", "site": "ostim", "tur": "haber",
-             "url": SITE + "/haberler", "say": lambda h, u: len(cms.haberler(h, SITE)), "birim": "haber"},
+             "url": SITE + kural.yol(SITE, "haber", "/haberler"), "say": lambda h, u: len(cms.haberler(h, SITE)), "birim": "haber"},
         ]
         u = _ornek_kunye(c, None)
         if u:
@@ -60,9 +64,10 @@ def kaynaklar(c=None) -> list[dict]:
         for kod, ad, site in K.KUMELER:
             kisa = ad.replace("OSTİM ", "").replace(" Kümelenmesi", "")
             out.append({"kod": f"{kod}-uye", "ad": f"{kisa}: üye listesi", "site": kod, "tur": "liste",
-                        "url": site + "/firmalar", "say": lambda h, u: len(K.KART.findall(h)), "birim": "firma"})
+                        "url": site + kural.yol(site, "uye", "/firmalar"),
+                        "say": (lambda s_: lambda h, u: len(K.kartlar(h, s_)))(site), "birim": "firma"})
             out.append({"kod": f"{kod}-haber", "ad": f"{kisa}: haberler", "site": kod, "tur": "haber",
-                        "url": site + "/haberler", "say": (lambda s_: lambda h, u: len(cms.haberler(h, s_)))(site),
+                        "url": site + kural.yol(site, "haber", "/haberler"), "say": (lambda s_: lambda h, u: len(cms.haberler(h, s_)))(site),
                         "birim": "haber"})
             u = _ornek_kunye(c, kod)
             if u:
@@ -119,6 +124,8 @@ def _statik(k: dict) -> tuple[str, int, str]:
     except ag.Engel as e:
         return "", 0, f"engel: {e}"
     except Exception as e:
+        if getattr(e, "code", None) in (404, 410):
+            return "", 0, "sayfa kaldırılmış (404)"
         return "", 0, f"açılmadı ({type(e).__name__})"
 
 
@@ -158,6 +165,9 @@ def ogren(kod: str, neden: str = "elle") -> dict:
                 "betikle": bool(rea.get("n") and not n)}   # liste düz HTML'de yok, yalnız tarayıcıda çiziliyor
         durum = "tamam" if n else ("betikle" if veri["betikle"] else "bozuldu")
         with db() as c:
+            once = int((kayitli(c, kod) or {}).get("n") or 0)
+            if neden != "elle" and once and (n == 0 or (once >= 4 and n < once * 0.5)):
+                veri["n"], durum = once, "bozuldu"      # keep the good baseline so the break stays visible
             c.execute("insert or replace into site_tarif values (?,?,?,?,?)",
                       (kod, json.dumps(veri, ensure_ascii=False), durum, time.time(), time.time()))
             api = f", {len(rea.get('istekler') or [])} arka plan isteği" if rea.get("ok") else \
@@ -181,7 +191,7 @@ def denetle(kod: str) -> dict:
     h, n, hata = _statik(k)
     benzer = jaccard(iskelet(h), t.get("iskelet") or []) if h and k["tur"] != "api" else 1.0
     once = int(t.get("n") or 0)
-    if hata and not h:
+    if hata and not h and "404" not in hata:
         durum = "ulaşılamadı"
     elif n == 0 or (once >= 4 and n < once * 0.5):
         durum = "bozuldu"
@@ -199,6 +209,68 @@ def denetle(kod: str) -> dict:
             olay(c, kod, durum, f"{n} {k['birim']} (önce {once}), yapı benzerliği %{round(benzer * 100)}"
                  + (f". {hata}" if hata else ""))
     return sonuc
+
+
+def _site(k: dict) -> str:
+    p = urllib.parse.urlsplit(k["url"])
+    return f"{p.scheme}://{p.netloc}"
+
+
+def _bilinen(c, k: dict) -> list[str]:
+    """Names already in our records for this list; public company names and news titles only."""
+    try:
+        if k["kod"] == "ostim-sektor":
+            q, p = "select ad from sektorler", ()
+        elif k["tur"] == "haber":
+            q, p = "select baslik from haberler where url like ? order by alindi desc limit 80", (_site(k) + "/%",)
+        elif k["tur"] == "liste":
+            q, p = "select ad from kume_firma where kume=?", (k["site"],)
+        else:
+            return []
+        return [r[0] for r in c.execute(q, p) if r[0]]
+    except Exception:
+        return []
+
+
+def onar(k: dict, log=print) -> str:
+    """Broken list page: rule from known names, then one model question. Returns the source of the rule or ''."""
+    tur = {"haber": "haber", "liste": "uye"}.get(k["tur"])
+    if not tur or k["kod"] == "ostim-sektor":
+        return ""
+    site = _site(k)
+    with db() as c:
+        adlar = _bilinen(c, k)
+    if len(adlar) < 2:
+        return ""
+    sayfalar = []
+    for u in [k["url"], *([] if not (ana := _sayfa(site + "/")) else kural.adaylar(ana, site, tur))]:
+        if u not in [x[0] for x in sayfalar] and (h := _sayfa(u)):
+            sayfalar.append((u, h))
+    for kaynak in ("bilinen adlar", "model"):
+        for u, h in sayfalar[:3]:
+            r = kural.turet(h, site, adlar) if kaynak == "bilinen adlar" else kural.modele_sor(h, site, adlar, MODEL_SOR)
+            if r:
+                p = urllib.parse.urlsplit(u)
+                kural.yaz(site, tur, {**r, "yol": p.path + (f"?{p.query}" if p.query else "")}, kaynak)
+                log(f"  ↳ yeni kural bulundu ({kaynak}): {r['ad']}")
+                return kaynak
+    return ""
+
+
+def _sayfa(url: str) -> str:
+    try:
+        return ag.al(url, zaman=20, turler=r"html|xml").metin
+    except Exception:
+        return ""
+
+
+def _haber_ver(metin: str, log=print):
+    log("  ↳ " + metin.replace("\n", " ")[:200])
+    if BILDIR:
+        try:
+            BILDIR(metin)
+        except Exception as e:
+            log(f"  bildirim gönderilemedi ({type(e).__name__})")
 
 
 def liste() -> dict:
@@ -225,11 +297,13 @@ def calis(log=print, dur=None, ogren_en_cok: int = 3) -> str:
     with db() as c:
         ks = kaynaklar(c)
     log(f"{len(ks)} kaynak denetlenecek.")
-    say, yeniden = Counter(), []
+    say, yeniden, kapali = Counter(), [], []
     for k in ks:
         if dur and dur():
             log("Durduruldu.")
             break
+        with db() as c:
+            once = (kayitli(c, k["kod"]) or {}).get("durum")
         try:
             r = denetle(k["kod"])
         except Exception as e:
@@ -241,8 +315,28 @@ def calis(log=print, dur=None, ogren_en_cok: int = 3) -> str:
         ek = f", yapı %{round(r.get('benzerlik', 1) * 100)}" if "benzerlik" in r else ""
         log(f"{isaret} {k['ad']}: {r['durum']} — {r.get('n', 0)} {k['birim']}" + (f" (önce {r['once']})" if r.get("once") else "")
             + ek + (f". {r['hata']}" if r.get("hata") else ""))
+        if r["durum"] == "ulaşılamadı" and once == "tamam":
+            kapali.append(k["ad"])
         if r["durum"] in ("bozuldu", "değişti") and not r.get("ilk"):
             yeniden.append(k)
+            if r["durum"] == "bozuldu":
+                kaynak = onar(k, log)
+                if kaynak and (r2 := denetle(k["kod"]))["durum"] in ("tamam", "değişti"):
+                    say["onarıldı"] += 1
+                    _haber_ver(f"Site değişti: {k['ad']}. Yeni düzen kendiliğinden öğrenildi ({kaynak}), {r2['n']} {k['birim']} okunuyor. "
+                               "Yapman gereken bir şey yok.", log)
+                elif once != "bozuldu":
+                    ajan = False
+                    if AJAN:
+                        try:
+                            ajan = bool(AJAN(k["kod"], k["ad"]))
+                        except Exception as e:
+                            log(f"  ajan başlatılamadı ({type(e).__name__}: {e})"[:200])
+                    _haber_ver(f"Site değişti: {k['ad']} artık okunamıyor ({r['n']} {k['birim']}, önce {r['once']}). Eski veriler duruyor, "
+                               "silinmedi. " + ("Ajan düzeltme hazırlıyor; bitince onayını isteyeceğim." if ajan else
+                                                "Düzeltmek için bana yazman gerekiyor."), log)
+    if kapali:
+        _haber_ver("Bugün açılmayan sayfalar: " + ", ".join(kapali[:6]) + ". Eski veriler duruyor, yarın yeniden denenecek.", log)
     for k in yeniden[:ogren_en_cok]:
         if dur and dur():
             break

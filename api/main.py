@@ -3158,7 +3158,9 @@ async def _wa_handle(text: str) -> None:
     _wa.not_dus("gelen", text)
     try:
         async with _WA_SIRA:
-            msgs = await run_in_threadpool(wa_islem, text[m.end():])
+            import site_ajan
+            cevap = await run_in_threadpool(site_ajan.karar, text[m.end():])     # "evet 7": only from this chat, not the panel trial
+            msgs = [{"tur": "metin", "metin": cevap}] if cevap else await run_in_threadpool(wa_islem, text[m.end():])
             for x in msgs:
                 if x["tur"] == "metin":
                     await _wa.reply(x["metin"])
@@ -3278,10 +3280,40 @@ def _temizlik(ctx):
     return ozet
 
 
+def _tarif_isi(ctx):
+    import site_ajan
+    import tarifler
+    import sp_ai
+    import sp_bildirim
+
+    def bildir(metin: str):
+        sp_bildirim.wa_bildir(metin)
+        sp_bildirim.bildir("ostim", "site", "Site değişikliği", metin)
+
+    site_ajan.WA = sp_bildirim.wa_bildir
+    site_ajan.PANEL = lambda baslik, metin: sp_bildirim.bildir("ostim", "site", baslik, metin)
+    tarifler.BILDIR = bildir
+    tarifler.MODEL_SOR = lambda msj, sema: sp_ai.json_any(msj, sema, max_token=800)[0]
+    tarifler.AJAN = site_ajan.baslat
+    return tarifler.calis(log=ctx.log, dur=ctx.durdu)
+
+
+def _ajan_acilis():
+    import site_ajan
+    import sp_bildirim
+    site_ajan.WA = sp_bildirim.wa_bildir
+    site_ajan.PANEL = lambda baslik, metin: sp_bildirim.bildir("ostim", "site", baslik, metin)
+    site_ajan.acilis()
+
+
 def _isleri_kur():
     I = _isler
     if I.ISLER:
         return
+    try:
+        _ajan_acilis()
+    except Exception as e:
+        print("ajan açılış denetimi kurulamadı:", e)
     try:
         with _kume_db() as c:
             son = c.execute("select max(alindi) from kumeler").fetchone()[0]
@@ -3309,6 +3341,9 @@ def _isleri_kur():
                 lambda ctx: _istihdam.topla(log=ctx.log, dur=ctx.durdu), ilk_dk=20, kaynak="ostimistihdam.com"))
     I.ekle(I.Is("cv", "CV eşleştirme", "CV havuzundaki adayları açık ilanlar ve firmalarla eşleştirir. Yeni ilan yoksa bir şey sormaz.", 1440,
                 lambda ctx: _cv.gunluk(log=ctx.log, dur=ctx.durdu), ilk_dk=70, kaynak="CV havuzu"))
+    I.ekle(I.Is("tarifler", "Site değişikliği denetimi", "Okuduğumuz sayfaların düzeni değişmiş mi diye bakar. Değişmişse yeni düzeni "
+                "kendisi öğrenir; öğrenemezse eski veriyi korur, WhatsApp'tan haber verir ve onaylı ajanı çağırır.", 1440,
+                _tarif_isi, ilk_dk=35, kaynak="ostim.org.tr + küme siteleri"))
     I.ekle(I.Is("temizlik", "Temizlik", "Süresi dolan oturumlar, eski iş kayıtları ve eski önbellek.", 1440, _temizlik, ilk_dk=90))
     I.baslat()
 

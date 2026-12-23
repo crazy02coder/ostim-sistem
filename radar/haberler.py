@@ -8,6 +8,7 @@ haber başlıklarında geçiyorsa panel bunu firmaya bağlar.
 import time
 
 import ag
+import kural
 import ostim_cms as cms
 from kumeler import KUMELER
 
@@ -29,7 +30,7 @@ def calis(log=print, dur=None) -> str:
         if dur and dur():
             break
         try:
-            _, h = ag.getir(site + "/haberler")
+            _, h = ag.getir(site + kural.yol(site, "haber", "/haberler"))
             kartlar = cms.haberler(h, site)
         except Exception as e:   # bir site düşerse diğerleri devam
             log(f"{kod}: hata {e!r}"[:160])

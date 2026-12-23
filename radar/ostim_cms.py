@@ -52,6 +52,9 @@ def kartlar(h: str, site: str) -> list[dict]:
         out[url] = {"url": url, "ad": _metin(baslik[0]) or temiz(a.attrib.get("title")),
                     "telefon": _metin(tel[0]) if tel else "", "eposta": _metin(mail[0]) if mail else "",
                     "logo": urllib.parse.urljoin(site, img) if img else ""}
+    if not out:                          # layout changed: learned rule
+        import kural
+        return [{**k, "telefon": "", "eposta": "", "logo": ""} for k in kural.kartlar(h, site, "uye")]
     return list(out.values())
 
 
@@ -173,6 +176,9 @@ def haberler(h: str, site: str) -> list[dict]:
             continue
         out[url] = {"url": url, "baslik": baslik, "tarih": iso_tarih(_metin(a)),
                     "gorsel": urllib.parse.urljoin(site, img) if img else ""}
+    if not out:                          # layout changed: learned rule
+        import kural
+        return [{**k, "baslik": k["ad"], "tarih": None, "gorsel": ""} for k in kural.kartlar(h, site, "haber")]
     return list(out.values())
 
 

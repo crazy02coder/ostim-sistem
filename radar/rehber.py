@@ -56,6 +56,11 @@ def calis(log=print, dur=None) -> str:
         except Exception as e:   # bir sektör düşerse diğerleri devam
             log(f"  {sk['ad']}: hata {e!r}"[:160])
             continue
+        eski = c.execute("select count(*) from rehber_sektor where sektor=?", (sk["url"],)).fetchone()[0]
+        # The sector list prints its own count; a big unexplained drop means the page changed, so old records stay
+        if eski and len(firmalar) < eski * 0.5 and (sk.get("sayi") is None or len(firmalar) < sk["sayi"] * 0.5):
+            log(f"  {sk['ad']}: {len(firmalar)} firma geldi, kayıtlı {eski}; eski veri korunuyor")
+            continue
         simdi = time.time()
         for f in firmalar:
             c.execute("""insert into rehber_firma values (?,?,?,?,?,?)
