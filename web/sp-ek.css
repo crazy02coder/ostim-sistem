@@ -40,3 +40,11 @@ body .kart > .kart-bas + .tablo-kap { margin-top: 12px; }
 .vk-soru .cipler { gap: 8px; margin-top: 12px !important; }
 .vk-cevap { margin-top: 8px; }
 @media (max-width: 600px) { .vk-sor { align-items: stretch; } .vk-sor input.g { flex: none; } }
+/* Hidden screen-reader paragraphs after the layout kept their margins and made every page scroll past its end */
+.sr { margin: 0; }
+body > .sr { position: fixed; top: 0; left: 0; }
+/* Portal sidebar: pinned under the 64px header, always down to the window edge */
+@media (min-width: 901px) {
+  .pt-govde > #rol-menu { position: fixed; top: 64px; bottom: 0; inset-inline-start: 0; height: auto; }
+  .pt-govde > .pt-icerik { grid-column: 2; }
+}
