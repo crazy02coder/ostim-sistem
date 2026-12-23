@@ -173,10 +173,10 @@
 
   // ---------------- 7. vakıf arşivine soru ----------------
   const ORNEK = ["Vakıf ne zaman ve hangi amaçla kuruldu?", "Vakfın mütevelli heyeti başkanı kim?", "OSTİM Kooperatifi kaç üyeyle kuruldu?",
-    "OSTİM markası hangi sınıflarda tescilli?", "Hayata Dair kitaplarında çırak yetiştirme hakkında ne yazıyor?"];
+    "OSTİM markası hangi sınıflarda tescilli?", "Hayata Dair kitaplarında başarı hakkında ne yazıyor?"];
   async function arsiv(sec) {
     sec.innerHTML = bas("Vakıf arşivi", "Vakfın sitesi, Hayata Dair kitapları, vakıf senedi ve katalogları üzerinden soru sor. Cevaplar yalnız bu belgelere dayanır ve kaynağını gösterir.") +
-      `<div class="kart"><form id="va-form" class="vk-sor"><input class="g" name="soru" id="va-q" maxlength="500" placeholder="Örneğin: OSTİM Vakfı ne zaman kuruldu?" aria-label="Soru" required>
+      `<div class="kart vk-soru"><form id="va-form" class="vk-sor"><input class="g" name="soru" id="va-q" maxlength="500" placeholder="Örneğin: OSTİM Vakfı ne zaman kuruldu?" aria-label="Soru" required>
         <button class="dug ana" type="submit">${ik("ara")} Sor</button></form>
         <div class="cipler" style="margin-top:8px">${ORNEK.map(o => `<button class="cip" type="button" data-ornek="${esc(o)}">${esc(o)}</button>`).join("")}</div></div>
       <div id="va-cevap"></div>`;

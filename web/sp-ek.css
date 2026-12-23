@@ -23,3 +23,20 @@
 [dir=rtl] .tablo th, [dir=rtl] .tablo td { text-align: start; }
 .menu-kutu .dil-sec, .pt-kisi-menu .dil-sec { margin: 0 10px 8px; width: calc(100% - 20px); }
 .dil-asil { display: block; margin-top: 4px; padding: 4px 0; border: 0; background: none; color: inherit; opacity: .75; font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; }
+
+/* Panel sidebar stays on the full window height whatever the page length is */
+@media (min-width: 901px) {
+  .kabuk > .yan { position: fixed; inset-block: 0; inset-inline-start: 0; width: var(--yan-g); height: auto; transition: width .35s var(--hiz); }
+  .kabuk > .ana { grid-column: 2; }
+}
+/* Tables inside a card: the old negative margin drew a second edge */
+body .kart > .tablo-kap { margin: 0; padding: 0; }
+body .kart > .kart-bas + .tablo-kap { margin-top: 12px; }
+/* Foundation archive */
+.vk-soru { margin-bottom: 18px; }
+.vk-sor { align-items: center; }
+.vk-sor .dug { flex: none; white-space: nowrap; }
+.vk-sor input.g { height: 46px; min-width: 0; }
+.vk-soru .cipler { gap: 8px; margin-top: 12px !important; }
+.vk-cevap { margin-top: 8px; }
+@media (max-width: 600px) { .vk-sor { align-items: stretch; } .vk-sor input.g { flex: none; } }

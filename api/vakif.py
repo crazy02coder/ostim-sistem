@@ -5,6 +5,7 @@ Panelde yapılan işaretler ve notlar ayrı dosyada tutulur: data/vakif.db (ana 
 """
 import json
 import re
+from collections import Counter
 import sqlite3
 import time
 import urllib.parse
@@ -227,25 +228,45 @@ def _baslik(r) -> str:
     return b.replace(" - OSTİM Vakfı", "")
 
 
-def _pencereler(metin: str, kel: list[str], boy: int = 700, en_cok: int = 3) -> list[str]:
-    """Up to en_cok passages around search hits (long PDFs: the relevant parts, not just the start)."""
-    metin = " ".join((metin or "").translate(_BOZUK).split())
-    duz = _katla(metin)
-    if len(duz) != len(metin):
-        return [metin[:boy * en_cok]]
-    yer = sorted({m.start() for k in kel for m in re.finditer(r"\b" + re.escape(k), duz)})
-    if not yer:
-        return [metin[:boy]]
-    out, son = [], -boy
-    for p in yer:
-        if p < son + boy:
-            continue
-        bas = max(0, p - boy // 3)
-        out.append(("…" if bas else "") + metin[bas:bas + boy] + "…")
-        son = bas
-        if len(out) >= en_cok:
-            break
-    return out
+_AKSAN = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+
+
+def _duz(metin: str) -> str:
+    """Accent-free lower case with the length kept, so positions match the original text (_katla drops punctuation)."""
+    return "".join(ch if len(ch) == 1 else ch[0] for ch in ("i" if h in "İI" else h.lower() for h in metin)).translate(_AKSAN)
+
+
+def _pencereler(metinler: list[str], kel: list[str], boy: int = 900, en_cok: int = 10) -> list[tuple[int, str]]:
+    """Best passages over all found documents: [(document no, passage)]. Rare search terms weigh more than common ones."""
+    metinler = [" ".join((m or "").translate(_BOZUK).split()) for m in metinler]
+    yer = []            # (document, position, term)
+    for n, m in enumerate(metinler):
+        d = _duz(m)
+        for k in kel:
+            yer += [(n, x.start(), k) for x in re.finditer(r"\b" + r"\W+".join(map(re.escape, k.split())), d)]
+    say = Counter(k for _, _, k in yer)
+    aday = []
+    for n in range(len(metinler)):
+        ls = sorted((p, k) for d, p, k in yer if d == n)
+        son = 0
+        for i, (p, _) in enumerate(ls):
+            son = max(son, i)
+            while son + 1 < len(ls) and ls[son + 1][0] < p + boy - 200:
+                son += 1
+            grup = Counter(k for _, k in ls[i:son + 1])
+            aday.append((sum((1 + 0.2 * min(a - 1, 4)) / say[k] ** 0.5 for k, a in grup.items()), n, p))
+    aday.sort(key=lambda a: (-a[0], a[1], a[2]))
+    sec = []
+    for _, n, p in aday:
+        if all(n != b or abs(p - y) >= boy - 150 for b, y in sec):
+            sec.append((n, p))
+            if len(sec) >= en_cok:
+                break
+    out = []
+    for n, p in sec:
+        bas = max(0, p - 150)
+        out.append((n, ("…" if bas else "") + metinler[n][bas:bas + boy] + "…"))
+    return out or [(n, m[:boy]) for n, m in enumerate(metinler)]
 
 
 @router.post("/sor")
@@ -260,23 +281,27 @@ def sor(soru: str = Form(...)):
         s = c.execute("select site from site where site in (?,?,?) order by sayfa desc limit 1", VAKIF_SITE).fetchone()
         if not s:
             raise HTTPException(503, "Vakıf sitesi arşivde yok.")
-        kel = M._arsiv._kelimeler(q, {"ostim", "vakfi", "vakif", "vakfin", "vakfinin"})
-        rs = (M._arsiv._ara(c, kel, 0, s[0])[:6] or M._arsiv._ara(c, kel, 0, s[0], veya=True)[:6]) if kel else []
+        kel = M._arsiv._kelimeler(q, {"ostim", "vakfi", "vakif", "vakfin", "vakfinin", "kitap", "kitabi", "kitabinda",
+                                     "kitaplari", "kitaplarinda", "yaziyor", "yazar", "geciyor", "anlatiyor", "diyor"})
+        rs = (M._arsiv._ara(c, kel, 0, s[0]) + M._arsiv._ara(c, kel, 0, s[0], veya=True)) if kel else []
+        rs = list({r["id"]: r for r in rs}.values())[:10]
         if not rs:      # nothing matched: give the model the about/history pages
             rs = c.execute("select id, site, url, baslik, metin from sayfa where site=? and (url like '%hakkimizda%' or "
                            "url like '%tarihce%' or url like '%amac%') limit 4", (s[0],)).fetchall()
-        kaynak, parca = [], []
-        for r in rs:
-            b = _baslik(r)
-            kaynak.append({"baslik": b, "url": r["url"]})
-            for p in _pencereler(r["metin"], kel):
-                parca.append(f"[{len(kaynak)}] {b}: {p}")
+        # the shared search returns only the first 20,000 letters; books are far longer
+        tam = [c.execute("select metin from sayfa where id=?", (r["id"],)).fetchone()[0] for r in rs]
+        kaynak, parca, no = [], [], {}
+        for n, p in _pencereler(tam, kel):
+            if n not in no:
+                kaynak.append({"baslik": _baslik(rs[n]), "url": rs[n]["url"]})
+                no[n] = len(kaynak)
+            parca.append(f"[{no[n]}] {kaynak[no[n] - 1]['baslik']}: {p}")
     finally:
         c.close()
-    baglam = "\n\n".join(parca)[:9000]
+    baglam = "\n\n".join(parca)[:10000]
     sistem = ("Sen OSTİM Vakfı çalışanlarına yardım eden bir arşiv asistanısın. Yalnız verilen alıntılara dayanarak kısa ve açık "
-              "Türkçe cevap ver. Her bilginin sonuna köşeli parantezle kaynak numarasını yaz, örnek [2]. Alıntılarda cevap yoksa "
-              "'Vakıf arşivinde bu bilgi yok.' de; tahmin etme.")
+              "Türkçe cevap ver. Alıntılar kitaplardan kesilmiş parçalar olabilir; konuya değinen ne varsa derle. Her bilginin sonuna köşeli parantezle kaynak numarasını yaz, örnek [2]. Alıntılarda cevap yoksa "
+              "ama soru belli bir kitabı soruyorsa ve bilgi başka belgedeyse bunu söyleyip o bilgiyi ver. Hiçbirinde yoksa yalnız 'Vakıf arşivinde bu bilgi yok.' de; tahmin etme.")
     cevap = M.ask_any(f"Soru: {q}\n\nArşivden alıntılar:\n{baglam}", sistem) if baglam else ""
     if not cevap:
         raise HTTPException(503, "Yapay zekâ şu an cevap vermedi, biraz sonra tekrar deneyin.")
