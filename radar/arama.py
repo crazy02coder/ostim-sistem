@@ -68,8 +68,10 @@ def hazir() -> bool:
 def _ddgs(q: str) -> dict:
     """AkademikIz'deki gibi anahtarsız DDGS (Brave/DuckDuckGo/Google sonuç sayfaları); motorlar sırayla denenir."""
     from ddgs import DDGS
-    son_hata = None
-    for backend in ("brave", "duckduckgo", "google", "auto"):
+    son_hata, t0 = None, time.time()
+    for backend in ("brave", "duckduckgo", "auto"):
+        if time.time() - t0 > 5:         # an engine is not answering: leave it to the next source instead of waiting again
+            break
         try:
             rows = DDGS(timeout=6).text(q, max_results=10, region="tr-tr", backend=backend) or []
         except Exception as e:
@@ -166,6 +168,13 @@ def _serper(q: str) -> dict:
     return {"sonuclar": sonuc, "kg": kg}
 
 
+def _ara_ver(motor: str, sure: float) -> None:
+    """A free engine that was slow and gave nothing is left alone for 15 minutes, if an engine with a key can answer."""
+    if motor in ("searxng", "ddgs") and sure > 2.5 and any(
+            anahtar(m) and (_bekle_kadar.get(m) or (0,))[0] <= time.time() for m in ANAHTAR_DOSYA):
+        _bekle_kadar[motor] = (time.time() + 900, "yanıt vermiyor, kısa süre atlandı")
+
+
 def ara(sorgu: str) -> dict:
     """{'motor', 'sonuclar', 'kg'}; sıra: SearXNG, DDGS, Brave, Serper. Hiçbiri yoksa AramaYok."""
     hatalar, denendi = [], False
@@ -178,18 +187,20 @@ def ara(sorgu: str) -> dict:
         if b and b[0] > time.time():
             hatalar.append(f"{MOTOR_AD[motor]}: {b[1]}")
             continue
-        denendi = True
+        denendi, t0 = True, time.time()
         try:
             r = fn(sorgu)
         except RuntimeError as e:
             if motor == "searxng":                       # kapalıysa her aramada beklemesin
                 _bekle_kadar[motor] = (time.time() + 60, "kısa süre atlandı")
                 _kaydet_kullanim(motor, False, str(e))
+            _ara_ver(motor, time.time() - t0)
             hatalar.append(f"{MOTOR_AD[motor]}: {e}")
             continue
         _kaydet_kullanim(motor, True)
         if r["sonuclar"] or r["kg"]:
             return {"motor": motor, **r}
+        _ara_ver(motor, time.time() - t0)
         hatalar.append(f"{MOTOR_AD[motor]}: sonuç yok")
     if not denendi and not hatalar:
         raise AramaYok("Arama motoru yok: sunucuda ddgs paketi kurulu değil.")

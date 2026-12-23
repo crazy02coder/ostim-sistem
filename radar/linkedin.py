@@ -12,6 +12,7 @@ import re
 import time
 import urllib.parse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 import arama
 
@@ -85,8 +86,11 @@ def firma(anahtar: str, ad: str, zorla: bool = False) -> dict:
     kel = [k for k in arama._katla(kisa).split() if len(k) > 2] or arama._katla(kisa).split()
     # şirket sayfası: daha önce firma aramasında bulunduysa onu kullan
     sirket = ((arama.kayitli(anahtar) or {}).get("linkedin") or {}).get("url", "")
+    with ThreadPoolExecutor(4) as ex:            # the four searches run side by side
+        is1, is2, ki1, ki2 = ex.map(_ara, (f'site:linkedin.com/jobs/view "{kisa}"', f'"{kisa}" linkedin iş ilanı Ankara',
+                                           f'site:linkedin.com/in "{kisa}"', f'site:tr.linkedin.com/in "{kisa}" Ankara'))
     ilanlar, gorulen = [], set()
-    for s in _ara(f'site:linkedin.com/jobs/view "{kisa}"') + _ara(f'"{kisa}" linkedin iş ilanı Ankara'):
+    for s in is1 + is2:
         u = re.sub(r"[?#].*$", "", s["url"])
         if not _li(u) or "/jobs/view/" not in u or u in gorulen:
             continue
@@ -96,7 +100,7 @@ def firma(anahtar: str, ad: str, zorla: bool = False) -> dict:
         b = re.sub(r"\s*[|\-–]\s*LinkedIn.*$", "", s["baslik"]).strip()
         ilanlar.append({"baslik": b[:160], "url": u, "ozet": s["ozet"][:300]})
     profiller = {}
-    for s in _ara(f'site:linkedin.com/in "{kisa}"') + _ara(f'site:tr.linkedin.com/in "{kisa}" Ankara'):
+    for s in ki1 + ki2:
         u = re.sub(r"[?#].*$", "", s["url"])
         if not _li(u) or "/in/" not in u:
             continue
